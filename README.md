@@ -35,20 +35,44 @@ import { actions } from "astro:actions";
 import { getForm } from "formfor";
 
 const f = getForm(actions.order, Astro, { initial: { method: "shipping" } });
+const shipping = f.when("method", "shipping");
 const pickup = f.when("method", "pickup");
 ---
 <form id="order-form" action={f.action} {...f.attrs}>
-	<f.input type="radio" name="method" value={f.option("method", "shipping")}
-		checked={f.checked("method", "shipping")} />
-	<f.input type="radio" name="method" value={f.option("method", "pickup")}
-		checked={f.checked("method", "pickup")} />
+	{f.formError && <p>{f.formError}</p>}
+	<label>
+		<f.input type="radio" name="method" value={f.option("method", "shipping")}
+			checked={f.checked("method", "shipping")} /> Shipping
+	</label>
+	<label>
+		<f.input type="radio" name="method" value={f.option("method", "pickup")}
+			checked={f.checked("method", "pickup")} /> Pickup
+	</label>
 
+	<fieldset {...shipping.attrs}>
+		<label>Zip <shipping.input name="zip" value={shipping.value.zip} required /></label>
+		{shipping.error.zip && <p>{shipping.error.zip}</p>}
+	</fieldset>
 	<fieldset {...pickup.attrs}>
-		<pickup.input name="storeId" value={pickup.value.storeId} required />
+		<label>Store <pickup.input name="storeId" value={pickup.value.storeId} required /></label>
 		{pickup.error.storeId && <p>{pickup.error.storeId}</p>}
 	</fieldset>
 	<button>Order</button>
 </form>
+
+<script>
+	import { syncBranches } from "formfor/client";
+
+	const form = document.querySelector<HTMLFormElement>("#order-form");
+	if (form) syncBranches(form);
+</script>
+```
+
+```ts
+// src/middleware.ts
+import { prg } from "formfor/prg";
+
+export const onRequest = prg();
 ```
 
 A name the schema does not have, a value it does not allow, or a field of another variant fails to compile.
@@ -60,10 +84,10 @@ A name the schema does not have, a value it does not allow, or a field of anothe
 ## Entry points
 
 - `formfor`: `defineFormAction({ input, handler })`, Astro's `defineAction` with `accept: "form"`. The handler runs with what the schema gives and Astro's context, once the schema takes what was sent.
-- `formfor`: `getForm(action, Astro, options?)`. Nothing of it runs in the browser. `f.action` posts to the page the form is on, and `` `/login${f.action}` `` to another. `f.attrs` is the form's `method` and `enctype`. An action with a `File` needs `multipart: true`. `f.error.email` is the first message of a field, and `f.errors.email` has them all. `Object.entries(f.errors)` lists the fields that have any, for a summary of them. The names and values are not listed so. `f.formError` is the first of `f.formErrors`: the messages of the issues of no field, or that of an `ActionError`. It is the code of one without a message, and `"INTERNAL_SERVER_ERROR"` for whatever else the action throws, as that message is not for visitors.
+- `formfor`: `getForm(action, Astro, options?)`. Nothing of it runs in the browser. `f.action` posts to the page the form is on, and `` `/login${f.action}` `` to another. `f.attrs` is the form's `method` and `enctype`. An action with a `File` needs `multipart: true`. `f.error.email` is the first message of a field, and `f.errors.email` has them all. `Object.entries(f.errors)` lists the fields that have any, for a summary of them. The names and values are not listed so. `f.formError` is the first of `f.formErrors`: the messages of the issues of no field, or that of an `ActionError`. It is the code of one without a message, and `"INTERNAL_SERVER_ERROR"` for whatever else the action throws, as that message is not for visitors. What the handler returns, the page has by `Astro.getActionResult(action)`, after the redirect of `prg()` too, and it may then answer with a redirect of its own.
 - `formfor`: `fieldErrors({ email: "Email is taken" })`, for a handler to throw messages of its own, one for a field or an array of them: `f.error` and `f.errors` have them, as they have the schema's. The names are any, or with `fieldErrors<typeof input>({ … })` those of `input`. Its code is `BAD_REQUEST`. It throws a `TypeError` where it is given no message, as the form would show nothing. For an error of no field, throw an `ActionError`. One of a field named as what every object has, as `constructor`, is in `f.formErrors`, as Astro cannot keep it by that name.
 - `formfor/prg`: `prg(options?)`, a middleware. It runs the action, redirects to the page, and shows there what was sent, but files and passwords, and what is wrong.
-- `formfor/client`: `syncBranches(form)`, for a page's `<script>`. It opens and closes the `[data-branch]` elements as the form's controls change, and returns what stops it. With `<ClientRouter />`, call it on each `astro:page-load`.
+- `formfor/client`: `syncBranches(form)`, for a page's `<script>`. It opens and closes the `[data-branch]` elements as the form's controls change, and returns what stops it. It reads the form by `FormData`, so the form's `formdata` listeners run at each change too. With `<ClientRouter />`, call it on each `astro:page-load`.
 
 `f.when("news")` is the branch of a checkbox, `f.when("method", "pickup")` of a value, and `f.when("method", ["pickup", "locker"])` of any of several, with the fields that all their variants have. A branch is a `<fieldset>` with its `attrs`: `data-branch`, `data-when`, `hidden` and `disabled`. It is `disabled` that closes it, as a `required` control that is only hidden stops the form from being sent. A `<div>` cannot be disabled: in development, `syncBranches` reports one with controls in the browser's console. A form with branches needs `prg()`, without which the page does not open the branch that was sent.
 
@@ -93,8 +117,8 @@ A form sends strings and files. `defineFormAction` makes them what the schema ta
 
 - An empty field, a number of spaces alone, or a file input with no file, is a missing one: `undefined`, or `null` for a field that takes it. Its message goes in `z.string("Enter a name")`, not in `.min(1, …)`. An empty string stays one where the schema has it as a value, as `z.enum(["", "s"])`. Take a string by `z.string()`, not by `z.coerce.string()`, which makes `"undefined"` of a missing one.
 - A number is made of its string. One that is no number stays a string, which the schema refuses.
-- A boolean is a checkbox, as `f.checked("news")` and `f.when("news")` take. One that is not checked is `false`, even with a default: check it at first with `initial: { news: true }`. One that must be checked is `z.literal(true, "Agree")`.
-- An array has all that is sent. With none it is `[]`, even with a default, or a missing one where it may be missing and takes no empty array, as `z.array(z.string()).min(1).optional()`. A field whose type JSON Schema does not tell, as a `z.set()` in a `z.preprocess()`, has an array where several are sent, and one value alone.
+- A boolean is a checkbox, as `f.checked("news")` and `f.when("news")` take. One that is not checked is `false`, even with a default: check it at first with `initial: { news: true }`. It needs no hidden `false` before it, which would be taken in its place. One that must be checked is `z.literal(true, "Agree")`.
+- An array has all that is sent, with an empty field as a missing one in its place. With none it is `[]`, even with a default, or a missing one where it may be missing and takes no empty array, as `z.array(z.string()).min(1).optional()`. A field whose type JSON Schema does not tell, as a `z.set()` in a `z.preprocess()`, has an array where several are sent, and one value alone.
 - A date is a string, for `z.coerce.date()` or `z.string().pipe(z.coerce.date())`. `initial` takes it as its control has it: `"2026-12-30"` for `type="date"`.
 - With a field of one variant, `initial` needs the discriminator too.
 
