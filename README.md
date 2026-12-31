@@ -1,19 +1,55 @@
 # formfor
 
-Typed HTML forms for [Astro Actions](https://docs.astro.build/en/guides/actions/), from the action's Zod schema.
+Typed HTML forms for [Astro Actions](https://docs.astro.build/en/guides/actions/), from the schema an action validates with.
 
-`getForm` gives the names, values and errors of a form's fields. The form stays plain HTML.
+`getForm` gives the names, values and errors of a form's fields. The form stays plain HTML. The schema is of any validator with [Standard Schema](https://standardschema.dev), as Zod, Valibot and ArkType are.
 
 ```sh
 npm install formfor
+```
+
+```ts
+// src/schemas.ts
+import { z } from "astro/zod";
+
+export const order = z.discriminatedUnion("method", [
+	z.object({ method: z.literal("shipping"), zip: z.string("Enter a zip") }),
+	z.object({
+		method: z.literal("pickup"),
+		storeId: z.string("Choose a store"),
+	}),
+]);
+```
+
+```ts
+// src/actions/index.ts
+import { defineAction } from "astro:actions";
+import { parseFormData } from "@standard-community/standard-form";
+import { fieldErrors } from "formfor";
+import { order } from "../schemas";
+
+export const server = {
+	order: defineAction({
+		accept: "form",
+		handler: async (formData) => {
+			const result = await parseFormData(order, formData);
+			if (result.issues) throw fieldErrors(result.issues);
+			// result.value is what the schema gives.
+		},
+	}),
+};
 ```
 
 ```astro
 ---
 import { actions } from "astro:actions";
 import { getForm } from "formfor";
+import { order } from "../schemas";
 
-const f = getForm(actions.order, Astro, { initial: { method: "shipping" } });
+const f = getForm(actions.order, Astro, {
+	schema: order,
+	initial: { method: "shipping" },
+});
 const pickup = f.when("method", "pickup");
 ---
 <form id="order-form" action={f.action} {...f.attrs}>
@@ -32,12 +68,14 @@ const pickup = f.when("method", "pickup");
 
 A name the schema does not have, a value it does not allow, or a field of another variant fails to compile.
 
+For an action with an `input`, leave `schema` out: `getForm(actions.order, Astro)` has it from the action. Astro takes only Zod there, and [plans](https://github.com/withastro/roadmap/pull/1438) to remove the `input` of form actions in Astro 8. The form above does without it. [`parseFormData`](https://github.com/standard-community/standard-form) is the parser that this plan names; formfor does not need it, and any other will do.
+
 `<f.input>`, `<f.select>`, `<f.textarea>` and `<f.button>` are the plain tags, whose `name` must be that of a field. Astro's own `<input>` takes any string there, which no types of a package can narrow: give it `name={f.name.method}`.
 
 ## Entry points
 
-- `formfor`: `getForm(action, Astro, options?)`. Nothing of it runs in the browser. `f.action` posts to the page the form is on, and `` `/login${f.action}` `` to another. `f.attrs` is the form's `method` and `enctype`. An action with a `File` needs `multipart: true`. `f.formError` is the message of an issue of no field, or of an `ActionError`. It is the code of one without a message, and `"INTERNAL_SERVER_ERROR"` for whatever else the action throws, as that message is not for visitors.
-- `formfor`: `fieldErrors({ email: "Email is taken" })`, for an action to throw: `f.error` and `f.errors` have its messages, as those of the schema. A field takes one message or an array of them. The names are any, or with `fieldErrors<typeof input>(…)` those of the handler's `input`. Its code is `BAD_REQUEST`. For an error of no field, throw an `ActionError`.
+- `formfor`: `getForm(action, Astro, options?)`. Nothing of it runs in the browser. `schema` is read by the types alone, which cannot tell whether the action validates with the same one: import both from one module. `f.action` posts to the page the form is on, and `` `/login${f.action}` `` to another. `f.attrs` is the form's `method` and `enctype`. An action with a `File` needs `multipart: true`. `f.formError` is the message of an issue of no field, or of an `ActionError`. It is the code of one without a message, and `"INTERNAL_SERVER_ERROR"` for whatever else the action throws, as that message is not for visitors.
+- `formfor`: `fieldErrors(issues)`, for an action to throw what a validator finds: `f.error` and `f.errors` have the messages. `fieldErrors({ email: "Email is taken" })` is for the action's own, one for a field or an array of them. The names are any, or with `fieldErrors<typeof input>({ … })` those of `input`. Its code is `BAD_REQUEST`. For an error of no field, throw an `ActionError`.
 - `formfor/prg`: `prg(options?)`, a middleware. It runs the action, redirects to the page, and shows there what was sent, but files and passwords, and what is wrong.
 - `formfor/client`: `syncBranches(form)`, for a page's `<script>`. It opens and closes the `[data-branch]` elements as the form's controls change, and returns what stops it. With `<ClientRouter />`, call it on each `astro:page-load`.
 
@@ -63,12 +101,17 @@ On Cloudflare, `Astro.session` is in Workers KV, which takes [one write a second
 
 ## Schemas
 
-A `z.object`, or a `z.discriminatedUnion` of them whose discriminator is a `z.literal` of strings, and either with `.refine()` or `.transform()`. A field takes a string, a number, a boolean or a file, or is a plain `z.array()` of these. One that takes nothing a form sends fails to compile: an object, a `z.date()`, which is to be `z.string().pipe(z.coerce.date())`, or a `z.literal(true)`, which is to be `z.boolean().refine((v) => v)`. Two forms of one action on a page show the same values and errors, as Astro has one result for each action. A form in a server island shows none, as Astro gives the island no result.
+What a schema takes is an object, or a union of them told apart by a field with strings. A field takes a string, a number, a boolean or a file, or an array of these. One that takes nothing a form sends fails to compile: an object, a date, or `true` alone. Two forms of one action on a page show the same values and errors, as Astro has one result for each action. A form in a server island shows none, as Astro gives the island no result.
 
-- The message for an empty field goes in `z.string("Enter a name")`, not in `.min(1, …)`: Astro makes an empty field `null`.
-- `z.coerce` takes that `null`, and makes it 1970-01-01, `0` or `"null"`. A date that must be given is `z.string("Enter a date").pipe(z.coerce.date())`, and a number `z.number("Enter a number")`, as Astro converts it. `z.coerce.date().optional()` is right for one that may be empty: that is then `undefined`.
-- A checkbox, as `f.checked("news")` and `f.when("news")` take, is a `z.boolean()` without `.default()`, whose value Astro would give for a box that is not checked. Check it at first with `initial: { news: true }`. One that is optional and has a transform is `z.boolean().transform(…).optional()`, in this order.
+- A checkbox, as `f.checked("news")` and `f.when("news")` take, is a boolean without a default, which would be the value of a box that is not checked. Check it at first with `initial: { news: true }`.
 - `initial` takes a date as its control has it: `"2026-12-30"` for `type="date"`. With a field of one variant, it needs the discriminator too.
+
+A form sends strings and files. What becomes of them before the schema has them is up to Astro's `input` or your parser, and formfor's types do not tell where that fails. Version 0.1 of `parseFormData` converts a union of whole forms for Zod only, and not for Valibot or ArkType. For Zod, it and `input` do the same:
+
+- They make an empty field `null`, so its message goes in `z.string("Enter a name")`, not in `.min(1, …)`.
+- `z.coerce` takes that `null`, and makes it 1970-01-01, `0` or `"null"`. A date that must be given is `z.string("Enter a date").pipe(z.coerce.date())`, and a number `z.number("Enter a number")`, as they convert it. `z.coerce.date().optional()` is right for one that may be empty: that is then `undefined`.
+- They find the variant by a `z.literal`, not by a `z.enum`, and read all the values of a plain `z.array()` only, not of one with `.readonly()`.
+- An optional boolean with a transform is `z.boolean().transform(…).optional()`, in this order. A box that must be checked is `z.boolean().refine((v) => v)`.
 
 ## Requirements
 

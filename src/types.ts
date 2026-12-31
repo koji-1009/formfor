@@ -2,131 +2,127 @@
 
 import type { ActionClient, ActionInputSchema } from "astro:actions";
 import type { HTMLAttributes, HTMLTag } from "astro/types";
-import type { z } from "astro/zod";
 
 // biome-ignore lint/suspicious/noExplicitAny: ActionClient's parameters are invariant.
-type AnyAction = ActionClient<any, any, any>;
-// biome-ignore lint/suspicious/noExplicitAny: as above.
 export type FormAction = ActionClient<any, "form", any>;
 
-type Schema = z.core.$ZodType;
-type Union<
-	Options extends readonly z.core.SomeType[],
-	D extends string,
-> = z.core.$ZodDiscriminatedUnion<Options, D>;
+/** The types of a schema by https://standardschema.dev, which Zod, Valibot and ArkType have. */
+export interface Schema {
+	readonly "~standard": {
+		readonly types?:
+			| { readonly input: unknown; readonly output: unknown }
+			| undefined;
+	};
+}
+type TypesOf<S> = S extends Schema
+	? NonNullable<S["~standard"]["types"]>
+	: never;
 
-/** A schema without what `.transform()` and `.pipe()` put around it, as Astro reads it. */
-type Input<S> = S extends z.core.$ZodPipe<infer In, infer _> ? Input<In> : S;
-type WithoutOptional<S> = S extends
-	| z.core.$ZodOptional<infer Inner>
-	| z.core.$ZodNullable<infer Inner>
-	? WithoutOptional<Inner>
-	: S;
-/** What Astro reads a field by: the schema in what is optional, and then in what has a transform. */
-type Read<S> = S extends
-	| z.core.$ZodOptional<infer Inner>
-	| z.core.$ZodNullable<infer Inner>
-	| z.core.$ZodDefault<infer Inner>
-	? Read<Inner>
-	: Input<S>;
+/** The schema of an action's `input`, or never: Astro then has one that gives the FormData. */
+export type InputSchema<A> = A extends FormAction
+	? [TypesOf<ActionInputSchema<A>>["output"]] extends [FormData]
+		? never
+		: ActionInputSchema<A>
+	: never;
 
-type ShapeOf<S> = S extends z.core.$ZodObject<infer Shape> ? Shape : never;
-/** The shape of each variant, as a union. */
-type Shapes<S> =
-	Input<S> extends Union<infer Options, infer _>
-		? ShapeOf<Options[number]>
-		: ShapeOf<Input<S>>;
-export type ShapesOf<A extends AnyAction> = Shapes<ActionInputSchema<A>>;
+/** A value that a form gives as a string, whatever a field that takes anything makes of it. */
+type Value<F> = unknown extends F ? string : NonNullable<F>;
+type Item<T> = T extends readonly (infer I)[] ? I : T;
+type ItemOf<Shape, K extends keyof Shape> = Item<Value<Shape[K]>>;
 
-/** An option that Astro finds by what the form sends: it reads `values`, a literal's. */
-type Found<D extends string> = z.core.$ZodObject<
-	Record<D, z.core.$ZodLiteral<string>>
->;
-/** Whether a value may be one that a form sends, or that Astro gives for none. */
-type IsSent<V> = unknown extends V
-	? true
-	: [NonNullable<V>] extends [never]
-		? true
-		: [Extract<V, string | Blob>] extends [never]
+type PropertyOf<T, K> = T extends unknown
+	? K extends keyof T
+		? T[K]
+		: never
+	: never;
+/** Whether a field that may be missing is a boolean when it is. */
+type HasDefault<F, Out> = [F] extends [boolean | null | undefined]
+	? undefined extends F
+		? undefined extends Out
 			? false
-			: true;
-/** Astro makes a number or a boolean of what is sent, of these schemas alone. */
-type IsItemRead<S> = S extends z.core.$ZodNumber | z.core.$ZodBoolean
+			: true
+		: false
+	: false;
+/**
+ * The fields of each variant, as a union, without the names that a loose object lets in. A boolean
+ * with a default is no checkbox's, as what is not sent is then not `false`: it is told by a value.
+ */
+type ShapesOfTypes<In, Out> = In extends object
+	? {
+			[K in keyof In as string extends K ? never : K]: HasDefault<
+				In[K],
+				PropertyOf<Out, K>
+			> extends true
+				? In[K] | "true" | "false"
+				: In[K];
+		}
+	: never;
+export type ShapesOf<S> = ShapesOfTypes<
+	TypesOf<S>["input"],
+	TypesOf<S>["output"]
+>;
+
+/** Whether a value may be one that a form sends, or that is made of one: a number or a boolean. */
+type IsSent<V> = [V] extends [never]
 	? true
-	: IsSent<z.input<S>>;
-type IsRead<F> =
-	Read<F> extends z.core.$ZodArray<infer Inner>
-		? IsItemRead<Inner>
-		: IsItemRead<Read<F>>;
-/** The fields that refuse whatever a form sends: an object, a `z.date()`, a `z.literal(true)`. */
+	: [Extract<V, string | Blob>] extends [never]
+		? number extends Extract<V, number>
+			? true
+			: boolean extends Extract<V, boolean>
+				? true
+				: false
+		: true;
+/** The fields that refuse whatever a form sends: an object, a Date, `true` alone. */
 type UnreadKeys<Shape> = Shape extends unknown
 	? {
-			[K in keyof Shape]: IsRead<Shape[K]> extends true ? never : K;
+			[K in keyof Shape]-?: IsSent<ItemOf<Shape, K>> extends true ? never : K;
 		}[keyof Shape]
 	: never;
-/** Never where there are none, as a template of never is. */
-type FieldProblem<S> =
-	`the field "${UnreadKeys<Shapes<S>> & string}" takes nothing that a form sends`;
 /** What keeps a schema from having a form; never for nothing. */
-type Problem<S> =
-	Input<S> extends infer In
-		? In extends Union<infer Options, infer D>
-			? Options[number] extends Found<D>
-				? FieldProblem<In>
-				: "each option must be a z.object whose discriminator is a z.literal of strings"
-			: In extends z.core.$ZodObject
-				? FieldProblem<In>
-				: "the input must be a z.object or a z.discriminatedUnion"
-		: never;
+type Problem<S> = [TypesOf<S>["input"]] extends [object]
+	? // Never where there are none, as a template of never is.
+		`the field "${UnreadKeys<ShapesOf<S>> & string}" takes nothing that a form sends`
+	: "the schema must take an object, or a union of them";
 interface Rejected<Message> {
 	"formfor error": Message;
 }
-/** `unknown` for an action that can have a form. */
-export type Checked<A extends AnyAction> = A extends (
-	input: infer In,
-) => unknown
-	? [In] extends [FormData]
-		? [Problem<ActionInputSchema<A>>] extends [never]
-			? unknown
-			: Rejected<Problem<ActionInputSchema<A>>>
-		: Rejected<'the action must have accept: "form"'>
+/** `unknown` for a schema that can have a form. */
+export type CheckedSchema<S> = [Problem<S>] extends [never]
+	? unknown
+	: Rejected<Problem<S>>;
+/** An action for JSON takes what its schema does, or without one `any`. */
+type ForForm<A, Checked> = A extends (input: infer In) => unknown
+	? unknown extends In
+		? Rejected<'the action must have accept: "form"'>
+		: [In] extends [FormData]
+			? Checked
+			: Rejected<'the action must have accept: "form"'>
 	: never;
-
-/** What a schema gives before its transforms, but that of `z.preprocess()`. */
-type Untransformed<S> =
-	S extends z.core.$ZodPipe<infer In, infer Out>
-		? Untransformed<In extends z.core.$ZodTransform ? Out : In>
-		: S extends
-					| z.core.$ZodOptional<infer Inner>
-					| z.core.$ZodDefault<infer Inner>
-			? Untransformed<Inner> | undefined
-			: S extends z.core.$ZodNullable<infer Inner>
-				? Untransformed<Inner> | null
-				: z.output<S>;
-/** What a field takes: of `z.coerce`, whose input is `unknown`, what it gives. */
-type Value<F> = F extends Schema
-	? unknown extends z.input<F>
-		? Untransformed<F>
-		: z.input<F>
-	: never;
-type Item<T> = NonNullable<T> extends readonly (infer I)[] ? I : NonNullable<T>;
-type ItemOf<Shape, K extends keyof Shape> = Item<Value<Shape[K]>>;
+/** `unknown` for an action whose `input` can have a form. */
+export type CheckedAction<A> = ForForm<
+	A,
+	[InputSchema<A>] extends [never]
+		? Rejected<"the action has no input: give the schema it validates with">
+		: CheckedSchema<InputSchema<A>>
+>;
+/** `unknown` for an action whose schema is to be given. */
+export type WithoutInput<A> = ForForm<
+	A,
+	[InputSchema<A>] extends [never]
+		? unknown
+		: Rejected<"the action has an input, from which a schema given here may differ">
+>;
 
 /** The fields every variant has. */
 type Names<Shape> = keyof Shape & string;
 type TextNames<Shape> = {
 	[K in Names<Shape>]: ItemOf<Shape, K> extends string ? K : never;
 }[Names<Shape>];
-/**
- * A checkbox's: not with `.default()`, whose value Astro gives where the form sends none, as of a
- * box that is not checked. Astro looks for the boolean in this order: in what is optional, then in
- * what has a transform.
- */
 type CheckboxNames<Shape> = {
-	[K in Names<Shape>]: Input<
-		WithoutOptional<Shape[K]>
-	> extends z.core.$ZodBoolean
-		? K
+	[K in Names<Shape>]: boolean extends Shape[K]
+		? [Shape[K]] extends [boolean | null | undefined]
+			? K
+			: never
 		: never;
 }[Names<Shape>];
 
@@ -215,24 +211,51 @@ export interface Form<Shape> extends Fields<Shape>, FormAttrs {
 	readonly formError: string | undefined;
 }
 
-type Discriminator<S> = Input<S> extends Union<infer _, infer D> ? D : never;
-/** Of a date, what its control has: that is by the control's type, which the schema does not say. */
-type InitialValue<F> =
-	Value<F> extends infer V ? (V extends Date ? string : V) : never;
-type Given<Shape, D> = Shape extends unknown
-	? {
-			[K in keyof Shape & D]: InitialValue<Shape[K]>;
-		} & {
-			[K in Exclude<keyof Shape, D>]?: InitialValue<Shape[K]>;
-		}
-	: never;
 type AnyName<Shape> = Shape extends unknown ? keyof Shape : never;
 /** The messages of the fields of an input, or of any of its variants. */
 export type FieldErrors<Input> = {
 	readonly [K in AnyName<Input>]?: string | readonly string[] | undefined;
 };
+/** What a validator says is wrong, by https://standardschema.dev, or by Valibot, whose key is any. */
+export interface Issue {
+	readonly message: string;
+	readonly path?:
+		| readonly (PropertyKey | { readonly key: unknown })[]
+		| undefined;
+}
+
+/** The fields whose values tell the variants apart: some variant has not all of them. */
+type Discriminators<Shape> = {
+	[K in Names<Shape>]: ItemOf<Shape, K> extends string
+		? IsNarrowerIn<Shape, K, ItemOf<Shape, K>> extends false
+			? never
+			: K
+		: never;
+}[Names<Shape>];
+type IsNarrowerIn<Shape, K, Item> = Shape extends unknown
+	? K extends keyof Shape
+		? [Item] extends [ItemOf<Shape, K>]
+			? false
+			: true
+		: never
+	: never;
+
+type Plain = string | number | boolean;
+/** What a field has before the form is sent. A control has a date as a string, and no file. */
+type InitialValue<F> = unknown extends F
+	? Plain | readonly Plain[] | undefined
+	: Exclude<F, Date | Blob>;
+type Given<Shape, D extends PropertyKey> = Shape extends unknown
+	? {
+			[P in D]: {
+				[K in keyof Shape & P]: InitialValue<Shape[K]>;
+			} & {
+				[K in Exclude<keyof Shape, P>]?: InitialValue<Shape[K]>;
+			};
+		}[D]
+	: never;
 /** The fields of one variant, with its discriminator, or without it only those that all have. */
-type Initial<Shape, D extends string> =
+type Initial<Shape, D extends PropertyKey = Discriminators<Shape>> =
 	| Given<Shape, D>
 	| ({ [K in Exclude<Names<Shape>, D>]?: InitialValue<Shape[K]> } & {
 			[K in D | Exclude<AnyName<Shape>, Names<Shape>>]?: never;
@@ -241,7 +264,7 @@ type Initial<Shape, D extends string> =
 type HasFile<Shape> = true extends (
 	Shape extends unknown
 		? {
-				[K in keyof Shape]: Extract<ItemOf<Shape, K>, Blob> extends never
+				[K in keyof Shape]-?: Extract<ItemOf<Shape, K>, Blob> extends never
 					? false
 					: true;
 			}[keyof Shape]
@@ -250,11 +273,15 @@ type HasFile<Shape> = true extends (
 	? true
 	: false;
 
-interface Options<A extends AnyAction> {
+interface Options<S> {
 	/** The values before the form is sent. */
-	initial?: Initial<ShapesOf<A>, Discriminator<ActionInputSchema<A>>>;
+	initial?: Initial<ShapesOf<S>>;
 }
-export type Args<A extends AnyAction> =
-	HasFile<ShapesOf<A>> extends true
-		? [options: Options<A> & { multipart: true }]
-		: [options?: Options<A> & { multipart?: never }];
+export type OptionsOf<S> = Options<S> &
+	(HasFile<ShapesOf<S>> extends true
+		? { multipart: true }
+		: { multipart?: never });
+export type Args<S> =
+	HasFile<ShapesOf<S>> extends true
+		? [options: OptionsOf<S>]
+		: [options?: OptionsOf<S>];

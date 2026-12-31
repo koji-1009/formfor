@@ -1,13 +1,13 @@
 {
 	"name": "formfor",
 	"version": "0.1.0",
-	"description": "Typed HTML forms for Astro Actions, from the action's Zod schema",
+	"description": "Typed HTML forms for Astro Actions, from the schema an action validates with",
 	"keywords": [
 		"astro",
 		"astro-actions",
 		"form",
-		"typescript",
-		"zod"
+		"standard-schema",
+		"typescript"
 	],
 	"license": "MIT",
 	"author": "Koji Wakamiya",

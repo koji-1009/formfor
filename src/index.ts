@@ -5,11 +5,17 @@ import type { AstroGlobal } from "astro";
 import { submissions } from "./internal.ts";
 import type {
 	Args,
-	Checked,
+	CheckedAction,
+	CheckedSchema,
 	FieldErrors,
 	Form,
 	FormAction,
+	InputSchema,
+	Issue,
+	OptionsOf,
+	Schema,
 	ShapesOf,
+	WithoutInput,
 } from "./types.ts";
 
 export type { Branch, Fields, Form } from "./types.ts";
@@ -22,38 +28,59 @@ const byName = <T>(get: (name: string) => T) =>
 		get: (_, name) => (typeof name === "string" ? get(name) : undefined),
 	});
 
+const issuesByName = (errors: FieldErrors<Record<string, unknown>>): Issue[] =>
+	Object.entries(errors).flatMap(([name, messages = []]) =>
+		[messages].flat().map((message) => ({ path: [name], message })),
+	);
+
 /**
- * What an action throws for `error` and `errors` to have its own messages, as of an API it calls.
- * The names are any, or those of the fields with `fieldErrors<typeof input>()`.
+ * What an action throws for `error` and `errors` to have the issues of the validator it calls, or
+ * its own messages, as of an API. The names of these are any, or those of the fields with
+ * `fieldErrors<typeof input>()`.
  */
+export function fieldErrors(issues: readonly Issue[]): ActionError;
 export function fieldErrors<Input extends object = Record<string, unknown>>(
 	errors: FieldErrors<Input>,
+): ActionError;
+export function fieldErrors(
+	errors: readonly Issue[] | FieldErrors<Record<string, unknown>>,
 ): ActionError {
-	const given: [string, string | readonly string[] | undefined][] =
-		Object.entries(errors);
-	const issues = given.flatMap(([name, messages = []]) =>
-		[messages].flat().map((message) => ({
-			code: "custom",
-			path: [name],
-			message,
-		})),
-	);
+	const given = Array.isArray(errors)
+		? (errors as readonly Issue[])
+		: issuesByName(errors as FieldErrors<Record<string, unknown>>);
+	// Of an issue these alone: Valibot's has what was sent too, which may be a password.
+	const issues = given.map(({ message, path = [] }) => ({
+		code: "custom",
+		path: path.map((at) => String(typeof at === "object" ? at.key : at)),
+		message,
+	}));
 	// Astro keeps the fields of its ActionInputError alone, whose class it does not export.
 	return ActionError.fromJson({ type: "AstroActionInputError", issues });
 }
 
+/** The form of an action with an `input`, or of one without, by the `schema` it validates with. */
 export function getForm<A extends FormAction>(
-	action: A & Checked<A>,
+	action: A & CheckedAction<A>,
 	page: Page,
-	...[options]: Args<A>
-): Form<ShapesOf<A>> {
-	const { initial = {}, multipart } = (options ?? {}) as {
-		initial?: Record<string, unknown>;
-		multipart?: boolean;
-	};
+	...options: Args<InputSchema<A>>
+): Form<ShapesOf<InputSchema<A>>>;
+export function getForm<A extends FormAction, S extends Schema>(
+	action: A & WithoutInput<A>,
+	page: Page,
+	options: { schema: S & CheckedSchema<S> } & OptionsOf<S>,
+): Form<ShapesOf<S>>;
+export function getForm(
+	action: FormAction,
+	page: Page,
+	// The schema is for the types alone.
+	{
+		initial = {},
+		multipart,
+	}: { initial?: Record<string, unknown>; multipart?: boolean } = {},
+): unknown {
 	const { actionName } = ACTION_QUERY_PARAMS;
 	const name = new URLSearchParams(String(action)).get(actionName) as string;
-	const error = page.getActionResult(action as FormAction)?.error;
+	const error = page.getActionResult(action)?.error;
 	const given = new Map(Object.entries(initial));
 	const issues = isInputError(error) ? error.issues : [];
 	const issuesOf = Map.groupBy(issues, ({ path }) => String(path[0]));
@@ -121,5 +148,5 @@ export function getForm<A extends FormAction>(
 		formError: isInputError(error)
 			? issues.find(({ path }) => path.length === 0)?.message
 			: ownError,
-	} as unknown as Form<ShapesOf<A>>;
+	};
 }

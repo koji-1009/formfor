@@ -1,9 +1,11 @@
 // What getForm takes and gives, by the types: each line after an @ts-expect-error fails to compile.
 
 import { defineAction } from "astro:actions";
+import { type } from "arktype";
 import type { AstroGlobal } from "astro";
 import { z } from "astro/zod";
 import { fieldErrors, getForm } from "formfor";
+import * as v from "valibot";
 
 const handler = () => {};
 const note = z.string().optional();
@@ -143,6 +145,8 @@ export function errors(input: z.output<typeof union>) {
 	return [
 		fieldErrors({ anything: "taken", other: several, none: undefined }),
 		fieldErrors<typeof input>({ zip: "taken", storeId: several }),
+		fieldErrors(union.safeParse(input).error?.issues ?? []),
+		fieldErrors(v.safeParse(v.string(), input).issues ?? []),
 		// @ts-expect-error of no variant
 		fieldErrors<typeof input>({ zap: "taken" }),
 		// @ts-expect-error no message
@@ -169,51 +173,36 @@ export function options(page: AstroGlobal) {
 export function schemas(page: AstroGlobal) {
 	const a = z.object({ kind: z.literal("a") });
 	const b = z.object({ kind: z.literal("b") });
-	const byEnum = z.object({ kind: z.enum(["c", "d"]) });
-	const byNumber = z.object({ kind: z.literal(1) });
-	const inner = z.discriminatedUnion("kind", [a]);
-	const isFree = z
-		.boolean()
-		.optional()
-		.transform((v) => v);
 	const form = <S extends z.ZodType>(input: S) =>
 		defineAction({ accept: "form", input, handler: handler as never });
+	const bare = defineAction({ accept: "form", handler });
 	// @ts-expect-error takes JSON
 	getForm(defineAction({ input: a, handler }), page);
+	// @ts-expect-error the same, without a schema of its own
+	getForm(defineAction({ handler }), page, { schema: a });
 	// @ts-expect-error has no schema
-	getForm(defineAction({ accept: "form", handler }), page);
-	// @ts-expect-error Astro finds no option by an enum
-	getForm(form(z.discriminatedUnion("kind", [a, byEnum])), page);
-	// @ts-expect-error nor by a number
-	getForm(form(z.discriminatedUnion("kind", [a, byNumber])), page);
-	// @ts-expect-error nor in a union in the union
-	getForm(form(z.discriminatedUnion("kind", [inner, b])), page);
-	// @ts-expect-error nor an option with a transform
-	getForm(form(z.discriminatedUnion("kind", [a.transform((v) => v), b])), page);
-	// @ts-expect-error Astro reads no fields of it
+	getForm(bare, page);
+	// @ts-expect-error has one, from which this may differ
+	getForm(form(a), page, { schema: a });
+	// @ts-expect-error it takes anything
 	getForm(form(z.preprocess((v) => v, a)), page);
-	// @ts-expect-error the same
+	// @ts-expect-error it takes nothing too
 	getForm(form(a.optional()), page);
 	// @ts-expect-error a field is an object
 	getForm(form(z.object({ card: z.object({ name: z.string() }) })), page);
+	// @ts-expect-error the same, of a schema given here
+	getForm(bare, page, { schema: v.object({ card: v.object({}) }) });
 	// @ts-expect-error the values of a field are objects
 	getForm(form(z.object({ cards: z.array(a) })), page);
-	// @ts-expect-error the same, though Astro sees no object in it
-	getForm(form(z.object({ card: a.readonly() })), page);
-	// @ts-expect-error the same
-	getForm(form(z.object({ card: z.record(z.string(), z.string()) })), page);
-	// @ts-expect-error Astro reads one value of what is not a plain array
-	getForm(form(z.object({ tags: z.array(z.string()).readonly() })), page);
-	// @ts-expect-error the same, and the schema hides it
-	getForm(form(z.object({ tags: z.array(z.string()).catch([]) })), page);
 	// @ts-expect-error a form sends no Date
 	getForm(form(z.object({ on: z.date() })), page);
 	// @ts-expect-error nor true, but "on"
 	getForm(form(z.object({ terms: z.literal(true) })), page);
-	// @ts-expect-error Astro finds no boolean in an optional one with a transform
-	getForm(form(z.object({ isFree })), page);
 	// The same helper with those that can have a form: what fails above is not the helper.
 	getForm(form(z.discriminatedUnion("kind", [a, b])), page);
+	getForm(form(z.looseObject({ email: z.string() })), page).name.email;
+	// @ts-expect-error it lets others in, but does not have them
+	getForm(form(z.looseObject({ email: z.string() })), page).name.mail;
 	getForm(
 		form(
 			z.object({
@@ -242,6 +231,51 @@ export function coerced(page: AstroGlobal) {
 	getForm(action, page, {
 		initial: { day: "2026-12-30", price: 12 },
 	}).selected("size", "s");
-	// @ts-expect-error what its transform makes of it
-	getForm(action, page, { initial: { day: 0 } });
+	// @ts-expect-error a control has no Date
+	getForm(action, page, { initial: { day: new Date() } });
+}
+
+/** An action without `input` has its schema given here, of any validator with Standard Schema. */
+export function given(page: AstroGlobal) {
+	const action = defineAction({ accept: "form", handler });
+	const byZod = getForm(action, page, { schema: union });
+	const byValibot = getForm(action, page, {
+		schema: v.variant("method", [
+			v.object({ method: v.literal("shipping"), zip: v.string() }),
+			v.object({
+				method: v.picklist(["pickup", "locker"]),
+				storeId: v.string(),
+				gift: v.boolean(),
+				wrap: v.optional(v.boolean(), true),
+			}),
+		]),
+		initial: { method: "pickup", gift: true, wrap: true },
+	});
+	const byArkType = getForm(action, page, {
+		schema: type({ method: "'shipping'", zip: "string" }).or({
+			method: "'pickup' | 'locker'",
+			storeId: "string",
+			gift: "boolean",
+		}),
+		initial: { method: "locker", storeId: "1" },
+	});
+	const file = v.object({ file: v.file() });
+	getForm(action, page, { schema: file, multipart: true });
+	// @ts-expect-error a file needs multipart
+	getForm(action, page, { schema: file });
+	// @ts-expect-error a field of a variant without the discriminator
+	getForm(action, page, { schema: union, initial: { storeId: "1" } });
+	return [
+		byZod.when("method", "locker").name.storeId,
+		byValibot.when("method", ["pickup", "locker"]).checked("gift"),
+		byArkType.when("method", "pickup").checked("gift"),
+		// @ts-expect-error of the other variant
+		byZod.when("method", "locker").name.zip,
+		// @ts-expect-error of the other variant
+		byValibot.when("method", "shipping").name.storeId,
+		// @ts-expect-error a box that is not checked gets the default
+		byValibot.when("method", "pickup").checked("wrap"),
+		// @ts-expect-error no such variant
+		byArkType.when("method", "drone"),
+	];
 }

@@ -118,6 +118,19 @@ test.each(["/signup", "/rewritten", "/alias"])(
 	},
 );
 
+test("a form of an action without input shows the issues of another validator than Zod", async () => {
+	const page = await browser.newPage();
+	await page.goto(`${url}/contact`);
+	await page.fill("[name=email]", "nobody");
+	await page.check("[name=news]");
+	await page.click("button");
+	await page.waitForSelector("p");
+	expect(await page.textContent("p")).toBe("Enter an email");
+	expect(await page.inputValue("[name=email]")).toBe("nobody");
+	expect(await page.isChecked("[name=news]")).toBe(true);
+	await page.close();
+});
+
 test("an action's own errors are shown at their fields, whose tags are plain ones", async () => {
 	const page = await browser.newPage();
 	await page.goto(`${url}/profile`);
