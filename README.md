@@ -60,7 +60,7 @@ A name the schema does not have, a value it does not allow, or a field of anothe
 ## Entry points
 
 - `formfor`: `defineFormAction({ input, handler })`, Astro's `defineAction` with `accept: "form"`. The handler runs with what the schema gives and Astro's context, once the schema takes what was sent.
-- `formfor`: `getForm(action, Astro, options?)`. Nothing of it runs in the browser. `f.action` posts to the page the form is on, and `` `/login${f.action}` `` to another. `f.attrs` is the form's `method` and `enctype`. An action with a `File` needs `multipart: true`. `f.formError` is the message of an issue of no field, or of an `ActionError`. It is the code of one without a message, and `"INTERNAL_SERVER_ERROR"` for whatever else the action throws, as that message is not for visitors.
+- `formfor`: `getForm(action, Astro, options?)`. Nothing of it runs in the browser. `f.action` posts to the page the form is on, and `` `/login${f.action}` `` to another. `f.attrs` is the form's `method` and `enctype`. An action with a `File` needs `multipart: true`. `f.error.email` is the first message of a field, and `f.errors.email` has them all. `Object.entries(f.errors)` lists the fields that have any, for a summary of them. The names and values are not listed so. `f.formError` is the first of `f.formErrors`: the messages of the issues of no field, or that of an `ActionError`. It is the code of one without a message, and `"INTERNAL_SERVER_ERROR"` for whatever else the action throws, as that message is not for visitors.
 - `formfor`: `fieldErrors({ email: "Email is taken" })`, for a handler to throw messages of its own, one for a field or an array of them: `f.error` and `f.errors` have them, as they have the schema's. The names are any, or with `fieldErrors<typeof input>({ … })` those of `input`. Its code is `BAD_REQUEST`. For an error of no field, throw an `ActionError`.
 - `formfor/prg`: `prg(options?)`, a middleware. It runs the action, redirects to the page, and shows there what was sent, but files and passwords, and what is wrong.
 - `formfor/client`: `syncBranches(form)`, for a page's `<script>`. It opens and closes the `[data-branch]` elements as the form's controls change, and returns what stops it. With `<ClientRouter />`, call it on each `astro:page-load`.
@@ -87,7 +87,7 @@ On Cloudflare, `Astro.session` is in Workers KV, which takes [one write a second
 
 ## Schemas
 
-What a schema takes is an object, or a union of them told apart by a field with strings. A field takes a string, a number, a boolean or a file, or an array of these. One that takes nothing a form sends fails to compile: an object or a date. Two forms of one action on a page show the same values and errors, as Astro has one result for each action. A form in a server island shows none, as Astro gives the island no result.
+What a schema takes is an object, or a union of them told apart by a field with strings or numbers, or by a checkbox. A field takes a string, a number, a boolean or a file, or an array of these. One that takes nothing a form sends fails to compile: an object or a date. Two forms of one action on a page show the same values and errors, as Astro has one result for each action. A form in a server island shows none, as Astro gives the island no result.
 
 A form sends strings and files. `defineFormAction` makes them what the schema takes, by its JSON Schema:
 

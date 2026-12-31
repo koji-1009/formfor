@@ -5,7 +5,7 @@ import { getForm } from "formfor";
 const f = getForm(actions.signup, Astro);
 ---
 
-<form action={f.action} method={f.method}>
+<form action={f.action} {...f.attrs}>
 	<input name={f.name.email} value={f.value.email} />
 	<input name={f.name.password} value={f.value.password} type="password" />
 	{f.formError && <p>{f.formError}</p>}

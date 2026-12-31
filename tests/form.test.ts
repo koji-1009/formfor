@@ -22,8 +22,8 @@ const invalid = (...issues: { path: string[]; message: string }[]) => ({
 test("the form posts to the page it is on, and keeps its query", () => {
 	const f = form(order, page(undefined, "?ref=a&_action=other"));
 	expect(f.action).toBe("?ref=a&_action=shop.order");
-	expect([f.method, f.enctype]).toEqual(["post", undefined]);
 	// Without `action`, which a form for another page changes: Astro would render it twice.
+	expect(f.attrs).toEqual({ method: "post", enctype: undefined });
 	expect(form(order, page(), { multipart: true }).attrs).toEqual({
 		method: "post",
 		enctype: "multipart/form-data",
@@ -46,6 +46,8 @@ test("the values are the initial ones until the form is sent", () => {
 		true,
 		false,
 	]);
+	expect([f.option("count", 2), f.selected("count", 2)]).toEqual([2, true]);
+	expect(f.checked("count", 3)).toBe(false);
 	expect([f.checked("news"), f.checked("ads"), f.checked("none")]).toEqual([
 		true,
 		false,
@@ -76,6 +78,7 @@ test("errors are of their fields, and those of none are the form's", () => {
 				{ path: ["zip"], message: "short" },
 				{ path: ["zip"], message: "no zip" },
 				{ path: [], message: "closed" },
+				{ path: [], message: "late" },
 			),
 		),
 	);
@@ -85,12 +88,15 @@ test("errors are of their fields, and those of none are the form's", () => {
 		undefined,
 		[],
 	]);
-	expect(f.formError).toBe("closed");
-	expect(
-		form(order, page(invalid({ path: ["zip"], message: "short" }))).formError,
-	).toBeUndefined();
-	const own = (code: string, message: string) =>
-		form(order, page({ type: "AstroActionError", code, message })).formError;
+	expect([f.formError, f.formErrors]).toEqual(["closed", ["closed", "late"]]);
+	expect(f.errors.undefined).toEqual([]);
+	const one = form(order, page(invalid({ path: ["zip"], message: "short" })));
+	expect([one.formError, one.formErrors]).toEqual([undefined, []]);
+	const own = (code: string, message: string) => {
+		const f = form(order, page({ type: "AstroActionError", code, message }));
+		expect(f.formErrors).toEqual([f.formError]);
+		return f.formError;
+	};
 	expect(own("CONFLICT", "taken")).toBe("taken");
 	expect(own("FORBIDDEN", "")).toBe("FORBIDDEN");
 	// Of what the action did not expect to throw, which is not for a visitor to read.
@@ -98,6 +104,24 @@ test("errors are of their fields, and those of none are the form's", () => {
 		"INTERNAL_SERVER_ERROR",
 	);
 	expect(form(order, page()).formError).toBeUndefined();
+});
+
+test("the errors can be listed, as for a summary of them", () => {
+	const error = invalid(
+		{ path: ["zip"], message: "short" },
+		{ path: ["zip"], message: "no zip" },
+		{ path: ["plan"], message: "none" },
+		{ path: [], message: "closed" },
+	);
+	const f = form(order, page(error));
+	for (const { error, errors } of [f, f.when("news")]) {
+		expect(Object.entries(errors)).toEqual([
+			["zip", ["short", "no zip"]],
+			["plan", ["none"]],
+		]);
+		expect({ ...error }).toEqual({ zip: "short", plan: "none" });
+	}
+	expect(Object.keys(form(order, page()).errors)).toEqual([]);
 });
 
 test("an action's own errors of its fields are as those of its schema", () => {
@@ -142,6 +166,9 @@ test("a branch is active while its condition and those around it hold", () => {
 		'["pickup","ship"]',
 	]);
 	expect(f.when("method", ["pickup", "locker"]).active).toBe(false);
+	// By strings, as syncBranches has them of the form.
+	const second = form(order, page(), { initial: { step: 2 } }).when("step", 2);
+	expect([second.active, second.attrs["data-when"]]).toEqual([true, '["2"]']);
 	expect(ship.when("fast").active).toBe(true);
 	const closed = f.when("method", "pickup").when("fast");
 	expect(closed.active).toBe(false);

@@ -78,8 +78,10 @@ export type CheckedSchema<S> = [Problem<S>] extends [never]
 
 /** The fields every variant has. */
 type Names<Shape> = keyof Shape & string;
-type TextNames<Shape> = {
-	[K in Names<Shape>]: ItemOf<Shape, K> extends string ? K : never;
+/** A value of a radio button or an option, which the form sends as a string. */
+type Choice = string | number;
+type ChoiceNames<Shape> = {
+	[K in Names<Shape>]: ItemOf<Shape, K> extends Choice ? K : never;
 }[Names<Shape>];
 /** A box that must be checked takes `true` alone. */
 type CheckboxNames<Shape> = {
@@ -115,18 +117,19 @@ export interface Fields<Shape> {
 	readonly values: EachName<Shape, readonly string[]>;
 	/** The first of `errors`. */
 	readonly error: EachName<Shape, string | undefined>;
+	/** `Object.entries` lists those of the fields that have any, as it does of `error`. */
 	readonly errors: EachName<Shape, readonly string[]>;
 	/** A value of a field, which the schema has. */
-	option<K extends TextNames<Shape>, const V extends ItemOf<Shape, K> & string>(
-		name: K,
-		value: V,
-	): V;
+	option<
+		K extends ChoiceNames<Shape>,
+		const V extends ItemOf<Shape, K> & Choice,
+	>(name: K, value: V): V;
 	checked<K extends CheckboxNames<Shape>>(name: K): boolean;
-	checked<K extends TextNames<Shape>>(
+	checked<K extends ChoiceNames<Shape>>(
 		name: K,
 		value: ItemOf<Shape, K>,
 	): boolean;
-	selected<K extends TextNames<Shape>>(
+	selected<K extends ChoiceNames<Shape>>(
 		name: K,
 		value: ItemOf<Shape, K>,
 	): boolean;
@@ -136,8 +139,10 @@ export interface Fields<Shape> {
 	readonly textarea: Tag<"textarea", Shape>;
 	readonly button: Tag<"button", Shape>;
 	/** The fields there are while a checkbox is checked, or a field has a value, or one of several. */
-	when<K extends CheckboxNames<Shape>>(name: K): Branch<Shape, K>;
-	when<K extends TextNames<Shape>, const V extends ItemOf<Shape, K> & string>(
+	when<K extends CheckboxNames<Shape>>(
+		name: K,
+	): Branch<Narrowed<Shape, K, true>, K>;
+	when<K extends ChoiceNames<Shape>, const V extends ItemOf<Shape, K> & Choice>(
 		name: K,
 		value: V | readonly [V, ...V[]],
 	): Branch<Narrowed<Shape, K, V>, K>;
@@ -160,7 +165,7 @@ interface FormAttrs {
 	readonly enctype: "multipart/form-data" | undefined;
 }
 
-export interface Form<Shape> extends Fields<Shape>, FormAttrs {
+export interface Form<Shape> extends Fields<Shape> {
 	readonly action: string;
 	/**
 	 * For the `<form>`, beside `action`. That is not here, as a form for another page changes it:
@@ -168,11 +173,13 @@ export interface Form<Shape> extends Fields<Shape>, FormAttrs {
 	 * takes the first.
 	 */
 	readonly attrs: FormAttrs;
+	/** The first of `formErrors`. */
+	readonly formError: string | undefined;
 	/**
-	 * What is wrong with no one field: an issue without a path, or the message of the action's own
+	 * What is wrong with no one field: the issues without a path, or the message of the action's own
 	 * error. It is the error's code if that has none, or is `INTERNAL_SERVER_ERROR`.
 	 */
-	readonly formError: string | undefined;
+	readonly formErrors: readonly string[];
 }
 
 type AnyName<Shape> = Shape extends unknown ? keyof Shape : never;
@@ -183,7 +190,7 @@ export type FieldErrors<Input> = {
 
 /** The fields whose values tell the variants apart: some variant has not all of them. */
 type Discriminators<Shape> = {
-	[K in Names<Shape>]: ItemOf<Shape, K> extends string
+	[K in Names<Shape>]: ItemOf<Shape, K> extends Plain
 		? IsNarrowerIn<Shape, K, ItemOf<Shape, K>> extends false
 			? never
 			: K

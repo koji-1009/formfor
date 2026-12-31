@@ -106,6 +106,49 @@ export function whenAny(page: AstroGlobal) {
 	];
 }
 
+/** The variants may be told apart by a number, or by a checkbox. */
+export function choices(page: AstroGlobal) {
+	const step = defineFormAction({
+		input: z.discriminatedUnion("step", [
+			z.object({ step: z.literal(1), a: z.string() }),
+			z.object({
+				step: z.literal([2, 3]),
+				b: z.string(),
+				ids: z.array(z.number()),
+			}),
+		]),
+		handler,
+	});
+	const s = getForm(step, page, { initial: { step: 2, b: "x" } });
+	const second = s.when("step", [2, 3]);
+	const gift = defineFormAction({
+		input: z.discriminatedUnion("gift", [
+			z.object({ gift: z.literal(true), to: z.string() }),
+			z.object({ gift: z.literal(false) }),
+		]),
+		handler,
+	});
+	const g = getForm(gift, page, { initial: { gift: true, to: "x" } });
+	return [
+		s.option("step", 1),
+		s.selected("step", 3),
+		s.when("step", 1).name.a,
+		second.name.b,
+		second.checked("ids", 7),
+		g.when("gift").name.to,
+		// @ts-expect-error of one variant
+		g.name.to,
+		// @ts-expect-error no such value
+		s.option("step", 4),
+		// @ts-expect-error no such variant
+		s.when("step", 4),
+		// @ts-expect-error of the other variant
+		second.name.a,
+		// @ts-expect-error a field of another variant
+		getForm(gift, page, { initial: { gift: false, to: "x" } }),
+	];
+}
+
 /** Tags are functions to the types, and strings to Astro. */
 export function tags(page: AstroGlobal) {
 	const f = getForm(order, page);

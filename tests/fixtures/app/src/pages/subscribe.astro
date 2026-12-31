@@ -8,6 +8,6 @@ if (Astro.getActionResult(actions.subscribe)?.data)
 	return Response.redirect(`http://${Astro.request.headers.get("host")}/runs`);
 ---
 
-<form action={f.action} method={f.method}>
+<form action={f.action} {...f.attrs}>
 	<button>Subscribe</button>
 </form>
