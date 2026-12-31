@@ -192,14 +192,22 @@ export function prg({
 			const sent = result.error && copy && (await read(result.error, copy));
 			if (import.meta.env.DEV && sent)
 				warnOfUnsent(action.name, result.error, sent);
+			const serialized = serializeActionResult(result);
 			const flash: Flash = {
 				id: crypto.randomUUID(),
 				name: action.name,
 				values: sent && valuesOf(sent),
-				result: serializeActionResult(result),
+				result: serialized,
 			};
+			// A body within Astro's limit may have errors of forty times its size, as of a very long
+			// list. The session's store is not to hold what anyone can make so large.
+			const isTooLarge =
+				serialized.type === "error" && serialized.body.length > SIZE_LIMIT;
 			// Astro's route cache would answer the redirect with the page it holds, without this.
-			const session = redirect && !cache?.enabled ? context.session : undefined;
+			const session =
+				redirect && !cache?.enabled && !isTooLarge
+					? context.session
+					: undefined;
 			if (session === undefined) return show(flash);
 			session.set(key, flash, { ttl: TTL });
 			cookies.set(COOKIE, flash.id, {

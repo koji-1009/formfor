@@ -168,7 +168,7 @@ test("a form's action runs, and its page shows once what was sent and is wrong",
 	expect(shown.answer).toBe("rendered");
 	expect(shown.given).toEqual({
 		name: "order",
-		result: { type: "error", error: refused },
+		result: { type: "error", body: JSON.stringify(refused) },
 	});
 	expect(shown.sent).toEqual({
 		name: "order",
@@ -384,6 +384,7 @@ test("in development, a field that is refused and was not sent is told of", asyn
 	const error = {
 		code: "BAD_REQUEST",
 		type: "AstroActionInputError",
+		issues: [],
 		fields: { zip: ["Enter a zip"], newPassword: ["Too short"], file: [""] },
 	};
 	await ask(undefined, { ...post, error });
@@ -427,6 +428,21 @@ test.each([
 		expect((await ask(session, { options })).answer).toBe("rendered");
 	},
 );
+
+test("errors that are longer than any form are shown, and not kept in the session", async () => {
+	const session = new Session();
+	const long = (length: number) =>
+		ask(session, {
+			...post,
+			error: { ...refused, message: "x".repeat(length) },
+		});
+	const posted = await long(1024 * 1024);
+	expect([posted.answer, posted.given?.name]).toEqual(["rendered", "order"]);
+	expect(posted.sent?.values.get("tag")).toEqual(["a", "b"]);
+	expect(session.size).toBe(0);
+	expect((await long(1000)).status).toBe(303);
+	expect(session.size).toBe(1);
+});
 
 test("a script's call of an action, and a page built ahead, are Astro's", async () => {
 	const call = await ask(new Session(), { ...post, calledFrom: "rpc" });
