@@ -118,14 +118,20 @@ test.each(["/signup", "/rewritten", "/alias"])(
 	},
 );
 
-test("a form of an action without input shows the issues of another validator than Zod", async () => {
+test("a form by another validator than Zod shows its messages, and what was sent", async () => {
 	const page = await browser.newPage();
 	await page.goto(`${url}/contact`);
 	await page.fill("[name=email]", "nobody");
 	await page.check("[name=news]");
+	await page.fill("[name=pin]", "12ab");
 	await page.click("button");
 	await page.waitForSelector("p");
-	expect(await page.textContent("p")).toBe("Enter an email");
+	// Of one that prg() omits, not even in the validator's message.
+	expect(await page.textContent("#pin-error")).toBe(
+		'Invalid digits: Received "..."',
+	);
+	expect(await page.inputValue("[name=pin]")).toBe("");
+	expect(await page.textContent("p")).toBe("No such email");
 	expect(await page.inputValue("[name=email]")).toBe("nobody");
 	expect(await page.isChecked("[name=news]")).toBe(true);
 	await page.close();

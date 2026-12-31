@@ -1,85 +1,70 @@
 // What an action's schema says of its form's fields.
 
-import type { ActionClient, ActionInputSchema } from "astro:actions";
+import type { ActionClient } from "astro:actions";
 import type { HTMLAttributes, HTMLTag } from "astro/types";
+import type { z } from "astro/zod";
 
-// biome-ignore lint/suspicious/noExplicitAny: ActionClient's parameters are invariant.
-export type FormAction = ActionClient<any, "form", any>;
-
-/** The types of a schema by https://standardschema.dev, which Zod, Valibot and ArkType have. */
+/**
+ * A schema by https://standardschema.dev, and by its https://standardschema.dev/json-schema. Zod and
+ * ArkType have both, and Valibot by `toStandardJsonSchema()`. The type is of any, for all its name.
+ */
 export interface Schema {
-	readonly "~standard": {
-		readonly types?:
-			| { readonly input: unknown; readonly output: unknown }
-			| undefined;
-	};
+	readonly "~standard": z.core.ZodStandardSchemaWithJSON<unknown>;
 }
+/** What a validator says is wrong. */
+export type Issue = NonNullable<
+	Awaited<ReturnType<Schema["~standard"]["validate"]>>["issues"]
+>[number];
 type TypesOf<S> = S extends Schema
 	? NonNullable<S["~standard"]["types"]>
 	: never;
+type InputOf<S> = TypesOf<S>["input"];
+export type OutputOf<S> = TypesOf<S>["output"];
 
-/** The schema of an action's `input`, or never: Astro then has one that gives the FormData. */
-export type InputSchema<A> = A extends FormAction
-	? [TypesOf<ActionInputSchema<A>>["output"]] extends [FormData]
-		? never
-		: ActionInputSchema<A>
-	: never;
+declare const definedByFormfor: unique symbol;
+/** To the types, an action has its schema, which `getForm` reads. */
+export interface Defined<S> {
+	readonly [definedByFormfor]: S;
+}
+/** As Astro's `defineAction` gives it for a schema of Zod's, the only one its types take. */
+export type FormAction<S, Output> = ActionClient<
+	Output,
+	"form",
+	z.core.$ZodType<OutputOf<S>, InputOf<S>>
+> &
+	string &
+	Defined<S>;
 
 /** A value that a form gives as a string, whatever a field that takes anything makes of it. */
 type Value<F> = unknown extends F ? string : NonNullable<F>;
-type Item<T> = T extends readonly (infer I)[] ? I : T;
+/** What an array has, or the field alone. A tuple stays, as its items may differ. */
+type Item<T> = T extends readonly (infer I)[]
+	? number extends T["length"]
+		? I
+		: T
+	: T;
 type ItemOf<Shape, K extends keyof Shape> = Item<Value<Shape[K]>>;
 
-type PropertyOf<T, K> = T extends unknown
-	? K extends keyof T
-		? T[K]
-		: never
+/** The fields of each variant, as a union, without the names that a loose object lets in. */
+type Known<In> = In extends object
+	? { [K in keyof In as string extends K ? never : K]: In[K] }
 	: never;
-/** Whether a field that may be missing is a boolean when it is. */
-type HasDefault<F, Out> = [F] extends [boolean | null | undefined]
-	? undefined extends F
-		? undefined extends Out
-			? false
-			: true
-		: false
-	: false;
-/**
- * The fields of each variant, as a union, without the names that a loose object lets in. A boolean
- * with a default is no checkbox's, as what is not sent is then not `false`: it is told by a value.
- */
-type ShapesOfTypes<In, Out> = In extends object
-	? {
-			[K in keyof In as string extends K ? never : K]: HasDefault<
-				In[K],
-				PropertyOf<Out, K>
-			> extends true
-				? In[K] | "true" | "false"
-				: In[K];
-		}
-	: never;
-export type ShapesOf<S> = ShapesOfTypes<
-	TypesOf<S>["input"],
-	TypesOf<S>["output"]
->;
+export type ShapesOf<S> = Known<InputOf<S>>;
 
-/** Whether a value may be one that a form sends, or that is made of one: a number or a boolean. */
+/** Whether a value may be one that a form sends, or that `readerOf` makes of one. */
 type IsSent<V> = [V] extends [never]
 	? true
-	: [Extract<V, string | Blob>] extends [never]
-		? number extends Extract<V, number>
-			? true
-			: boolean extends Extract<V, boolean>
-				? true
-				: false
+	: [Extract<V, string | number | boolean | Blob>] extends [never]
+		? false
 		: true;
-/** The fields that refuse whatever a form sends: an object, a Date, `true` alone. */
+/** The fields that refuse whatever a form sends: an object, a Date. */
 type UnreadKeys<Shape> = Shape extends unknown
 	? {
 			[K in keyof Shape]-?: IsSent<ItemOf<Shape, K>> extends true ? never : K;
 		}[keyof Shape]
 	: never;
 /** What keeps a schema from having a form; never for nothing. */
-type Problem<S> = [TypesOf<S>["input"]] extends [object]
+type Problem<S> = [InputOf<S>] extends [object]
 	? // Never where there are none, as a template of never is.
 		`the field "${UnreadKeys<ShapesOf<S>> & string}" takes nothing that a form sends`
 	: "the schema must take an object, or a union of them";
@@ -90,36 +75,15 @@ interface Rejected<Message> {
 export type CheckedSchema<S> = [Problem<S>] extends [never]
 	? unknown
 	: Rejected<Problem<S>>;
-/** An action for JSON takes what its schema does, or without one `any`. */
-type ForForm<A, Checked> = A extends (input: infer In) => unknown
-	? unknown extends In
-		? Rejected<'the action must have accept: "form"'>
-		: [In] extends [FormData]
-			? Checked
-			: Rejected<'the action must have accept: "form"'>
-	: never;
-/** `unknown` for an action whose `input` can have a form. */
-export type CheckedAction<A> = ForForm<
-	A,
-	[InputSchema<A>] extends [never]
-		? Rejected<"the action has no input: give the schema it validates with">
-		: CheckedSchema<InputSchema<A>>
->;
-/** `unknown` for an action whose schema is to be given. */
-export type WithoutInput<A> = ForForm<
-	A,
-	[InputSchema<A>] extends [never]
-		? unknown
-		: Rejected<"the action has an input, from which a schema given here may differ">
->;
 
 /** The fields every variant has. */
 type Names<Shape> = keyof Shape & string;
 type TextNames<Shape> = {
 	[K in Names<Shape>]: ItemOf<Shape, K> extends string ? K : never;
 }[Names<Shape>];
+/** A box that must be checked takes `true` alone. */
 type CheckboxNames<Shape> = {
-	[K in Names<Shape>]: boolean extends Shape[K]
+	[K in Names<Shape>]: true extends Shape[K]
 		? [Shape[K]] extends [boolean | null | undefined]
 			? K
 			: never
@@ -216,13 +180,6 @@ type AnyName<Shape> = Shape extends unknown ? keyof Shape : never;
 export type FieldErrors<Input> = {
 	readonly [K in AnyName<Input>]?: string | readonly string[] | undefined;
 };
-/** What a validator says is wrong, by https://standardschema.dev, or by Valibot, whose key is any. */
-export interface Issue {
-	readonly message: string;
-	readonly path?:
-		| readonly (PropertyKey | { readonly key: unknown })[]
-		| undefined;
-}
 
 /** The fields whose values tell the variants apart: some variant has not all of them. */
 type Discriminators<Shape> = {
@@ -277,11 +234,7 @@ interface Options<S> {
 	/** The values before the form is sent. */
 	initial?: Initial<ShapesOf<S>>;
 }
-export type OptionsOf<S> = Options<S> &
-	(HasFile<ShapesOf<S>> extends true
-		? { multipart: true }
-		: { multipart?: never });
 export type Args<S> =
 	HasFile<ShapesOf<S>> extends true
-		? [options: OptionsOf<S>]
-		: [options?: OptionsOf<S>];
+		? [options: Options<S> & { multipart: true }]
+		: [options?: Options<S> & { multipart?: never }];

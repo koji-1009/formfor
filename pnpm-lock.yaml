@@ -191,12 +191,18 @@ importers:
       '@types/node':
         specifier: ^24.19.5
         version: 24.19.5
+      '@valibot/to-json-schema':
+        specifier: ^1.8.1
+        version: 1.8.1(valibot@1.6.0(typescript@7.1.2))
       '@vitest/browser-playwright':
         specifier: ^5.1.2
         version: 5.1.2(playwright@1.66.1)(vite@8.4.6(@types/node@24.19.5)(yaml@2.9.1))(vitest@5.1.2)
       '@vitest/coverage-v8':
         specifier: ^5.1.2
         version: 5.1.2(@vitest/browser@5.1.2)(vitest@5.1.2)
+      arktype:
+        specifier: ^2.2.10
+        version: 2.2.10
       astro:
         specifier: ^7.5.2
         version: 7.5.4(@types/node@24.19.5)(yaml@2.9.1)
@@ -206,6 +212,9 @@ importers:
       typescript:
         specifier: ^7.1.2
         version: 7.1.2
+      valibot:
+        specifier: ^1.6.0
+        version: 1.6.0(typescript@7.1.2)
       vite:
         specifier: ^8.4.4
         version: 8.4.6(@types/node@24.19.5)(yaml@2.9.1)
@@ -218,12 +227,9 @@ importers:
       '@astrojs/node':
         specifier: ^11.2.3
         version: 11.2.3(astro@7.5.4(@types/node@24.19.5)(yaml@2.9.1))
-      '@standard-community/standard-form':
-        specifier: ^0.1.2
-        version: 0.1.2(@standard-schema/spec@1.1.0)
-      '@standard-schema/spec':
-        specifier: ^1.1.0
-        version: 1.1.0
+      '@valibot/to-json-schema':
+        specifier: ^1.8.1
+        version: 1.8.1(valibot@1.6.0(typescript@7.1.2))
       arktype:
         specifier: ^2.2.10
         version: 2.2.10
@@ -976,14 +982,6 @@ packages:
   '@shikijs/vscode-textmate@10.1.0':
     resolution: {integrity: sha512-cVBuhDQjBZaNMTwBquYfPydrUP+E3hE6oYGasx8h6ZrODIM7/r+gxLDXdd66oszbrggZHEntdE6j+5gYIVyMWQ==}
 
-  '@standard-community/standard-form@0.1.2':
-    resolution: {integrity: sha512-4Wg94qliSRIwZ6X3PVMAf5VSn7ZqVqoRk/k6CHgiO9x0aEslSsWhJ+0gaHeku96kutQw5J5H5tnZBoP1SlYfpQ==}
-    peerDependencies:
-      '@standard-schema/spec': ^1.1.0
-
-  '@standard-schema/spec@1.1.0':
-    resolution: {integrity: sha512-l2aFy5jALhniG5HgqrD6jXLi/rUWrKvqN/qJx6yoJsgKhblVd+iqqU4RCXavm/jPityDo5TCvKMnpjKnOriy0w==}
-
   '@tybys/wasm-util@0.10.5':
     resolution: {integrity: sha512-dOGOPxlaNV+G046mZzN+9C0dAcQZeSKcXiVaM0TYy/LM4ttTmgSBDxYfovcYI8Em3+eAbiAYpvWLOv8+ZVRJKA==}
 
@@ -1145,6 +1143,11 @@ packages:
 
   '@ungap/structured-clone@1.4.1':
     resolution: {integrity: sha512-Xbfi8Fb8nlnv2fxnjYiTB2lBaeXxMK6v7n+mQsSAZ6F1I8GA8Bv5j01/rjIPswXU2tRL34ZdWBqMYDpGxPpNcA==}
+
+  '@valibot/to-json-schema@1.8.1':
+    resolution: {integrity: sha512-7/3ZZ22mE29z7Y+TPg0xW5/KhvZtTEhgRDBwA4PfxUKRaJBXH+01UO5yJci7YdSlN4Pkej4sehQPaZgEnoDq+A==}
+    peerDependencies:
+      valibot: ^1.5.0
 
   '@vitest/browser-playwright@5.1.2':
     resolution: {integrity: sha512-fwkxsv+FGONg0liOTRJ0zEvxf0phquLCshOM3Ufg3o/zAvb/5bN3GPT0Y/pcx6V3+skbDF7FZu++yaOChFQIjA==}
@@ -2700,12 +2703,6 @@ snapshots:
 
   '@shikijs/vscode-textmate@10.1.0': {}
 
-  '@standard-community/standard-form@0.1.2(@standard-schema/spec@1.1.0)':
-    dependencies:
-      '@standard-schema/spec': 1.1.0
-
-  '@standard-schema/spec@1.1.0': {}
-
   '@tybys/wasm-util@0.10.5':
     dependencies:
       tslib: 2.9.1
@@ -2808,6 +2805,10 @@ snapshots:
     optional: true
 
   '@ungap/structured-clone@1.4.1': {}
+
+  '@valibot/to-json-schema@1.8.1(valibot@1.6.0(typescript@7.1.2))':
+    dependencies:
+      valibot: 1.6.0(typescript@7.1.2)
 
   '@vitest/browser-playwright@5.1.2(playwright@1.66.1)(vite@8.4.6(@types/node@24.19.5)(yaml@2.9.1))(vitest@5.1.2)':
     dependencies:

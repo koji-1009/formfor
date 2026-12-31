@@ -11,6 +11,8 @@ export const ACTION_QUERY_PARAMS = { actionName: "_action" };
 
 export const ActionError = { fromJson: (body: unknown) => body };
 
+export const defineAction = ({ handler }: { handler: unknown }) => handler;
+
 export const isInputError = (error?: { type: string }) =>
 	error?.type === "AstroActionInputError";
 

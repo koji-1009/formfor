@@ -7,7 +7,13 @@ import {
 	isInputError,
 } from "astro:actions";
 import type { APIContext, MiddlewareHandler } from "astro";
-import { type Submission, submissions } from "./internal.ts";
+import {
+	type IsOmitted,
+	isPassword,
+	omitted,
+	type Submission,
+	submissions,
+} from "./internal.ts";
 
 export interface PrgOptions {
 	/** The fields whose values are not kept: names beside those with "password", or which instead. */
@@ -122,14 +128,10 @@ export function prg({
 	omit = [],
 	redirect = true,
 }: PrgOptions = {}): MiddlewareHandler {
-	/** A checkbox, as "changePassword", holds no password, and may open the branch of one. */
-	const isPassword = (name: string, value: string) =>
-		/password/i.test(name) && !["on", "true", "false"].includes(value);
-	const isOmitted =
+	const isOmitted: IsOmitted =
 		typeof omit === "function"
 			? omit
-			: (name: string, value: string) =>
-					isPassword(name, value) || omit.includes(name);
+			: (name, value) => isPassword(name, value) || omit.includes(name);
 
 	function valuesOf(sent: FormData) {
 		const values: Submission["values"] = new Map();
@@ -184,6 +186,7 @@ export function prg({
 		if (action?.calledFrom === "form") {
 			// The action may read the request itself, as a middleware before may have.
 			const copy = request.bodyUsed ? undefined : request.clone();
+			omitted.set(locals, isOmitted);
 			// Before the body is read here: Astro stops at its size limit.
 			const result = await action.handler();
 			const sent = result.error && copy && (await read(result.error, copy));

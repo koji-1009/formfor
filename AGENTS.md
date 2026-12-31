@@ -15,17 +15,19 @@ pnpm format   # Biome format and safe fixes
 
 ## Layout
 
-| Path                                      | Role                                                                 |
-| ----------------------------------------- | -------------------------------------------------------------------- |
-| `src/index.ts`                            | `getForm` and `fieldErrors`                                          |
-| `src/types.ts`                            | what a schema says of its form's fields                              |
-| `src/prg.ts`                              | the middleware                                                       |
-| `src/client.ts`                           | `syncBranches`; it imports nothing                                   |
-| `src/internal.ts`                         | what `prg()` hands `getForm`                                         |
-| `tests/form.test.ts`, `tests/prg.test.ts` | `src/` on its own, with `tests/astro-actions.ts` for `astro:actions` |
-| `tests/client.browser.test.ts`            | `syncBranches` in Chromium                                           |
-| `tests/astro.test.ts`                     | the built package in `tests/fixtures/app`, with Astro and Chromium   |
-| `tests/fixtures/app/src/contract.ts`      | what the types take and refuse, compiled by `tests/astro.test.ts`    |
+| Path                                 | Role                                                                 |
+| ------------------------------------ | -------------------------------------------------------------------- |
+| `src/index.ts`                       | `getForm`, and what `formfor` exports                                |
+| `src/action.ts`                      | `defineFormAction` and `fieldErrors`                                 |
+| `src/input.ts`                       | what a form sends, made into what a schema takes                     |
+| `src/types.ts`                       | what a schema says of its form's fields                              |
+| `src/prg.ts`                         | the middleware                                                       |
+| `src/client.ts`                      | `syncBranches`; it imports nothing                                   |
+| `src/internal.ts`                    | what `prg()` hands `getForm` and `defineFormAction`                  |
+| `tests/{action,form,prg}.test.ts`    | `src/` on its own, with `tests/astro-actions.ts` for `astro:actions` |
+| `tests/client.browser.test.ts`       | `syncBranches` in Chromium                                           |
+| `tests/astro.test.ts`                | the built package in `tests/fixtures/app`, with Astro and Chromium   |
+| `tests/fixtures/app/src/contract.ts` | what the types take and refuse, compiled by `tests/astro.test.ts`    |
 
 ## Rules
 

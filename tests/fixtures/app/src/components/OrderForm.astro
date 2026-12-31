@@ -1,12 +1,8 @@
 ---
 import { actions } from "astro:actions";
 import { getForm } from "formfor";
-import { order } from "../schemas";
 
-const f = getForm(actions.order, Astro, {
-	schema: order,
-	initial: { method: "shipping" },
-});
+const f = getForm(actions.order, Astro, { initial: { method: "shipping" } });
 const shipping = f.when("method", "shipping");
 const pickup = f.when("method", ["pickup", "locker"]);
 ---

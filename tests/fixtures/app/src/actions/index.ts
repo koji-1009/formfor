@@ -1,30 +1,34 @@
-import { ActionError, defineAction } from "astro:actions";
-import { parseFormData } from "@standard-community/standard-form";
-import type { StandardSchemaV1 } from "@standard-schema/spec";
+import { ActionError } from "astro:actions";
+import { toStandardJsonSchema } from "@valibot/to-json-schema";
 import { z } from "astro/zod";
-import { fieldErrors } from "formfor";
-import { contact, order } from "../schemas";
+import { defineFormAction, fieldErrors } from "formfor";
+import * as v from "valibot";
 import { guarded } from "./guarded";
-
-/** What an action without `input` does with what the form sends. */
-async function parse<S extends StandardSchemaV1>(schema: S, sent: FormData) {
-	const result = await parseFormData(schema, sent);
-	if (result.issues) throw fieldErrors(result.issues);
-	return result.value;
-}
 
 export const server = {
 	guarded,
-	order: defineAction({
-		accept: "form",
-		handler: (sent) => parse(order, sent),
+	order: defineFormAction({
+		input: z.discriminatedUnion("method", [
+			z.object({ method: z.literal("shipping"), zip: z.string("Enter a zip") }),
+			z.object({
+				method: z.enum(["pickup", "locker"]),
+				storeId: z.string("Choose a store"),
+				note: z.string().optional(),
+			}),
+		]),
+		handler: (input) => input,
 	}),
-	contact: defineAction({
-		accept: "form",
-		handler: (sent) => parse(contact, sent),
+	contact: defineFormAction({
+		input: toStandardJsonSchema(
+			v.object({
+				email: v.pipe(v.string("Enter an email"), v.email("No such email")),
+				news: v.boolean(),
+				pin: v.optional(v.pipe(v.string(), v.digits())),
+			}),
+		),
+		handler: (input) => input,
 	}),
-	profile: defineAction({
-		accept: "form",
+	profile: defineFormAction({
 		input: z.object({
 			handle: z.string("Enter a handle"),
 			plan: z.enum(["free", "paid"]),
@@ -38,20 +42,14 @@ export const server = {
 			});
 		},
 	}),
-	rename: defineAction({
-		accept: "form",
+	rename: defineFormAction({
 		input: z.object({ to: z.string() }),
 		handler: () => {
 			throw new ActionError({ code: "NOT_FOUND", message: "No such tag" });
 		},
 	}),
-	subscribe: defineAction({
-		accept: "form",
-		input: z.object({}),
-		handler: () => true,
-	}),
-	signup: defineAction({
-		accept: "form",
+	subscribe: defineFormAction({ input: z.object({}), handler: () => true }),
+	signup: defineFormAction({
 		input: z.object({ email: z.string(), password: z.string() }),
 		handler: () => {
 			throw new ActionError({ code: "CONFLICT", message: "Email is taken" });

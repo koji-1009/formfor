@@ -13,7 +13,7 @@ const failing = defineMiddleware(async ({ url }, next) => {
 	if (url.searchParams.has("fail")) throw new Error("Not saved");
 	return response;
 });
-const redirecting = prg();
+const redirecting = prg({ omit: ["pin"] });
 const rendering = prg({ redirect: false });
 
 export const onRequest = sequence(login, alias, failing, (context, next) =>

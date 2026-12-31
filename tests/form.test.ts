@@ -115,22 +115,6 @@ test("an action's own errors of its fields are as those of its schema", () => {
 	expect(f.formError).toBeUndefined();
 });
 
-test("the issues of any validator are errors of the fields, without what was sent", () => {
-	const error = fieldErrors([
-		{ path: ["zip"], message: "short" },
-		{ path: [{ key: "tags" }, { key: 0 }], message: "no tag" },
-		// As Valibot's, which has more than the types tell.
-		{ message: "closed", input: "secret" } as { message: string },
-	]);
-	const f = form(order, page(error));
-	expect([f.error.zip, f.error.tags, f.formError]).toEqual([
-		"short",
-		"no tag",
-		"closed",
-	]);
-	expect(JSON.stringify(error)).not.toContain("secret");
-});
-
 test("the tags that take only the names of the fields are plain ones", () => {
 	const f = form(order, page());
 	for (const { input, select, textarea, button } of [f, f.when("news")])

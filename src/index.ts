@@ -1,24 +1,19 @@
 // A form for an action: the names, values and errors of its fields, by the action's schema.
 
-import { ACTION_QUERY_PARAMS, ActionError, isInputError } from "astro:actions";
+import { ACTION_QUERY_PARAMS, isInputError } from "astro:actions";
 import type { AstroGlobal } from "astro";
 import { submissions } from "./internal.ts";
 import type {
 	Args,
-	CheckedAction,
-	CheckedSchema,
-	FieldErrors,
+	Defined,
 	Form,
 	FormAction,
-	InputSchema,
-	Issue,
-	OptionsOf,
 	Schema,
 	ShapesOf,
-	WithoutInput,
 } from "./types.ts";
 
-export type { Branch, Fields, Form } from "./types.ts";
+export { defineFormAction, fieldErrors } from "./action.ts";
+export type { Branch, Fields, Form, FormAction } from "./types.ts";
 
 type Page = Pick<AstroGlobal, "getActionResult" | "locals" | "url">;
 
@@ -28,60 +23,18 @@ const byName = <T>(get: (name: string) => T) =>
 		get: (_, name) => (typeof name === "string" ? get(name) : undefined),
 	});
 
-const issuesByName = (errors: FieldErrors<Record<string, unknown>>): Issue[] =>
-	Object.entries(errors).flatMap(([name, messages = []]) =>
-		[messages].flat().map((message) => ({ path: [name], message })),
-	);
-
-/**
- * What an action throws for `error` and `errors` to have the issues of the validator it calls, or
- * its own messages, as of an API. The names of these are any, or those of the fields with
- * `fieldErrors<typeof input>()`.
- */
-export function fieldErrors(issues: readonly Issue[]): ActionError;
-export function fieldErrors<Input extends object = Record<string, unknown>>(
-	errors: FieldErrors<Input>,
-): ActionError;
-export function fieldErrors(
-	errors: readonly Issue[] | FieldErrors<Record<string, unknown>>,
-): ActionError {
-	const given = Array.isArray(errors)
-		? (errors as readonly Issue[])
-		: issuesByName(errors as FieldErrors<Record<string, unknown>>);
-	// Of an issue these alone: Valibot's has what was sent too, which may be a password.
-	const issues = given.map(({ message, path = [] }) => ({
-		code: "custom",
-		path: path.map((at) => String(typeof at === "object" ? at.key : at)),
-		message,
-	}));
-	// Astro keeps the fields of its ActionInputError alone, whose class it does not export.
-	return ActionError.fromJson({ type: "AstroActionInputError", issues });
-}
-
-/** The form of an action with an `input`, or of one without, by the `schema` it validates with. */
-export function getForm<A extends FormAction>(
-	action: A & CheckedAction<A>,
+/** The form of an action that `defineFormAction` defines. */
+export function getForm<S extends Schema>(
+	action: Defined<S>,
 	page: Page,
-	...options: Args<InputSchema<A>>
-): Form<ShapesOf<InputSchema<A>>>;
-export function getForm<A extends FormAction, S extends Schema>(
-	action: A & WithoutInput<A>,
-	page: Page,
-	options: { schema: S & CheckedSchema<S> } & OptionsOf<S>,
-): Form<ShapesOf<S>>;
-export function getForm(
-	action: FormAction,
-	page: Page,
-	// The schema is for the types alone.
-	{
-		initial = {},
-		multipart,
-	}: { initial?: Record<string, unknown>; multipart?: boolean } = {},
-): unknown {
+	...[options]: Args<S>
+): Form<ShapesOf<S>> {
 	const { actionName } = ACTION_QUERY_PARAMS;
 	const name = new URLSearchParams(String(action)).get(actionName) as string;
-	const error = page.getActionResult(action)?.error;
-	const given = new Map(Object.entries(initial));
+	const error = page.getActionResult(action as FormAction<S, unknown>)?.error;
+	const given = new Map<string, unknown>(
+		Object.entries(options?.initial ?? {}),
+	);
 	const issues = isInputError(error) ? error.issues : [];
 	const issuesOf = Map.groupBy(issues, ({ path }) => String(path[0]));
 	const submission = submissions.get(page.locals);
@@ -138,7 +91,7 @@ export function getForm(
 	query.set(actionName, name);
 	const attrs = {
 		method: "post",
-		enctype: multipart ? "multipart/form-data" : undefined,
+		enctype: options?.multipart ? "multipart/form-data" : undefined,
 	};
 	return {
 		...fields(true),
@@ -148,5 +101,5 @@ export function getForm(
 		formError: isInputError(error)
 			? issues.find(({ path }) => path.length === 0)?.message
 			: ownError,
-	};
+	} as unknown as Form<ShapesOf<S>>;
 }

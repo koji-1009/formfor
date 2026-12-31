@@ -1,14 +1,15 @@
 ---
 import { actions } from "astro:actions";
 import { getForm } from "formfor";
-import { contact } from "../schemas";
 
-const f = getForm(actions.contact, Astro, { schema: contact });
+const f = getForm(actions.contact, Astro);
 ---
 
 <form action={f.action} {...f.attrs}>
 	<f.input name="email" value={f.value.email} />
 	{f.error.email && <p>{f.error.email}</p>}
 	<f.input name="news" type="checkbox" checked={f.checked("news")} />
+	<f.input name="pin" value={f.value.pin} />
+	{f.error.pin && <p id="pin-error">{f.error.pin}</p>}
 	<button>Send</button>
 </form>
