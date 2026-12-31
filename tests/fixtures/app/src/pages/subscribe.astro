@@ -1,0 +1,13 @@
+---
+import { actions } from "astro:actions";
+import { getForm } from "formfor";
+
+const f = getForm(actions.subscribe, Astro);
+// Its headers cannot be changed. The tests' server is not told its port, so `Astro.url` has none.
+if (Astro.getActionResult(actions.subscribe)?.data)
+	return Response.redirect(`http://${Astro.request.headers.get("host")}/runs`);
+---
+
+<form action={f.action} method={f.method}>
+	<button>Subscribe</button>
+</form>

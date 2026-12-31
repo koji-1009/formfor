@@ -1,0 +1,20 @@
+---
+import { actions } from "astro:actions";
+import { getForm } from "formfor";
+
+const f = getForm(actions.order, Astro, { initial: { method: "shipping" } });
+const pickup = f.when("method", "pickup");
+---
+
+<form action={f.action} {...f.attrs}>
+	<div {...pickup.attrs}>
+		<input name={pickup.name.storeId} required />
+	</div>
+</form>
+
+<script>
+	import { syncBranches } from "formfor/client";
+
+	const form = document.querySelector("form");
+	if (form) syncBranches(form);
+</script>

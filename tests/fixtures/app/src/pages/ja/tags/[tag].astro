@@ -1,0 +1,12 @@
+---
+import { actions } from "astro:actions";
+import { getForm } from "formfor";
+
+const f = getForm(actions.rename, Astro);
+---
+
+<form action={f.action} {...f.attrs}>
+	<input name={f.name.to} value={f.value.to} />
+	{f.formError && <p>{f.formError}</p>}
+	<button>Rename</button>
+</form>

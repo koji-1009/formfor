@@ -1,0 +1,55 @@
+---
+import { actions } from "astro:actions";
+import { getForm } from "formfor";
+
+const f = getForm(actions.order, Astro, { initial: { method: "shipping" } });
+const shipping = f.when("method", "shipping");
+const pickup = f.when("method", ["pickup", "locker"]);
+---
+
+<form id="order-form" action={f.action} {...f.attrs}>
+	<label for="shipping">Shipping</label>
+	<input
+		id="shipping"
+		type="radio"
+		name={f.name.method}
+		value={f.option("method", "shipping")}
+		checked={f.checked("method", "shipping")}
+	/>
+	<label for="pickup">Pickup</label>
+	<input
+		id="pickup"
+		type="radio"
+		name={f.name.method}
+		value={f.option("method", "pickup")}
+		checked={f.checked("method", "pickup")}
+	/>
+	<label for="locker">Locker</label>
+	<input
+		id="locker"
+		type="radio"
+		name={f.name.method}
+		value={f.option("method", "locker")}
+		checked={f.checked("method", "locker")}
+	/>
+	<fieldset id="shipping-fields" {...shipping.attrs}>
+		<input id="zip" name={shipping.name.zip} value={shipping.value.zip} />
+		{shipping.error.zip && <p>{shipping.error.zip}</p>}
+	</fieldset>
+	<fieldset id="pickup-fields" {...pickup.attrs}>
+		<input id="store" name={pickup.name.storeId} value={pickup.value.storeId} />
+		<input id="note" name={pickup.name.note} value={pickup.value.note} />
+		{pickup.error.storeId && <p id="store-error">{pickup.error.storeId}</p>}
+	</fieldset>
+	<button>Order</button>
+	<button type="reset">Reset</button>
+</form>
+
+<script>
+	import { syncBranches } from "formfor/client";
+
+	document.addEventListener("astro:page-load", () => {
+		const form = document.querySelector<HTMLFormElement>("#order-form");
+		if (form) syncBranches(form);
+	});
+</script>

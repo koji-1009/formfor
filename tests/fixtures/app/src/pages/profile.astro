@@ -1,0 +1,24 @@
+---
+import { actions } from "astro:actions";
+import { getForm } from "formfor";
+
+const f = getForm(actions.profile, Astro);
+---
+
+<form action={f.action} {...f.attrs}>
+	<f.input name="handle" value={f.value.handle} required class:list={["wide"]} />
+	{f.error.handle && <p id="handle-error">{f.error.handle}</p>}
+	<f.select name="plan">
+		<option value="free">Free</option>
+		<option value="paid" selected={f.selected("plan", "paid")}>Paid</option>
+	</f.select>
+	<f.textarea name="bio">{f.value.bio}</f.textarea>
+	<f.button name="intent" value={f.option("intent", "publish")}>Publish</f.button>
+	{f.errors.intent.map((error) => <p class="intent-error">{error}</p>)}
+</form>
+
+<style>
+	input {
+		color: rgb(1, 2, 3);
+	}
+</style>
