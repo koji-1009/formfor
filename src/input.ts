@@ -126,6 +126,7 @@ const merge = (a: Variant, b: Variant, required: string[]): Variant => ({
 function variantsOfRoot(root: Node): Variant[] {
 	function resolve(node: Node): Node {
 		if (node.$ref === undefined) return node;
+		if (node.$ref === "#") return root;
 		// By a JSON Pointer, in which "/" and "~" are escaped.
 		const id = node.$ref
 			.replace("#/$defs/", "")

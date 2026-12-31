@@ -124,6 +124,11 @@ test("the errors can be listed, as for a summary of them", () => {
 	expect(Object.keys(form(order, page()).errors)).toEqual([]);
 });
 
+test("an error of no message, which would show nothing, cannot be thrown", () => {
+	for (const errors of [{}, { zip: undefined }, { zip: [] }])
+		expect(() => fieldErrors(errors)).toThrow(TypeError);
+});
+
 test("an action's own errors of its fields are as those of its schema", () => {
 	const error = fieldErrors({
 		email: "taken",

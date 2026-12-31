@@ -390,6 +390,24 @@ test("a schema may be named by any id", async () => {
 	expect(await send(input, { a: "1", b: "2" })).toEqual({ a: 1, b: 2 });
 });
 
+test("a field may take what the whole schema does", async () => {
+	const input = z.object({
+		name: z.string(),
+		get parent() {
+			return z.union([z.string(), input]).optional();
+		},
+	});
+	const values = { name: "a", parent: "b" };
+	expect(await send(input, values)).toEqual(values);
+});
+
+test("a field of a name that every object has is refused as any other", async () => {
+	const counts = z.record(z.string(), z.number("No number"));
+	expect(await send(counts, { a: "x" })).toEqual([["a", "No number"]]);
+	for (const name of ["toString", "constructor"])
+		expect(await send(counts, { [name]: "x" })).toEqual([["", "No number"]]);
+});
+
 test("a union may have fields beside it, options by reference, and be told by no field", async () => {
 	const Paid = z
 		.object({ plan: z.literal("paid"), seats: z.number() })

@@ -22,11 +22,18 @@ interface Wrong {
 	message: string;
 }
 
-/** Astro keeps the fields of its ActionInputError alone, whose class it does not export. */
+/**
+ * Astro keeps the fields of its ActionInputError alone, whose class it does not export. That throws
+ * for a field of a name that every object has, as `toString`, whose error is thus the form's.
+ */
 const inputError = (issues: Wrong[]): ActionError =>
 	ActionError.fromJson({
 		type: "AstroActionInputError",
-		issues: issues.map((issue) => ({ code: "custom", ...issue })),
+		issues: issues.map(({ path, message }) => ({
+			code: "custom",
+			path: path[0] !== undefined && path[0] in {} ? [] : path,
+			message,
+		})),
 	});
 
 /** A number as a message has it: after "was" or "received", or in JSON. */
@@ -68,18 +75,20 @@ function withoutValues(
 
 /**
  * What an action throws for `error` and `errors` to have its own messages, as of an API it calls.
- * The names are any, or those of the fields with `fieldErrors<typeof input>()`.
+ * The names are any, or those of the fields with `fieldErrors<typeof input>()`. Without a message,
+ * the action would fail and the form not tell so.
  */
 export function fieldErrors<Input extends object = Record<string, unknown>>(
 	errors: FieldErrors<Input>,
 ): ActionError {
 	const given: [string, string | readonly string[] | undefined][] =
 		Object.entries(errors);
-	return inputError(
-		given.flatMap(([name, messages = []]) =>
-			[messages].flat().map((message) => ({ path: [name], message })),
-		),
+	const issues = given.flatMap(([name, messages = []]) =>
+		[messages].flat().map((message) => ({ path: [name], message })),
 	);
+	if (issues.length === 0)
+		throw new TypeError("[formfor] fieldErrors() was given no message.");
+	return inputError(issues);
 }
 
 /**
