@@ -1,0 +1,14 @@
+{
+	"name": "formfor-fixture-app",
+	"private": true,
+	"type": "module",
+	"dependencies": {
+		"@astrojs/node": "^11.2.3",
+		"astro": "^7.5.2",
+		"formfor": "workspace:*"
+	},
+	"devDependencies": {
+		"@astrojs/ts-content-mapper": "^0.2.1",
+		"typescript": "^7.1.2"
+	}
+}
