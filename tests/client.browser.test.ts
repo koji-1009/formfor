@@ -60,6 +60,17 @@ test("the branches follow a control outside the form, which is its by an attribu
 	expect(open()).toEqual(["ship-fields", "gift-fields"]);
 });
 
+test("a branch is open while one of several values is that of its condition", async () => {
+	const form = render();
+	form.innerHTML = `<input type="checkbox" name="tag" value="a" id="a" checked>
+		<input type="checkbox" name="tag" value="b" checked>
+		<fieldset id="a-fields" data-branch="tag" data-when='["a"]'></fieldset>`;
+	syncBranches(form);
+	expect(open()).toEqual(["a-fields"]);
+	await click("a");
+	expect(open()).toEqual([]);
+});
+
 test("a branch follows a control after it, which another branch closes", async () => {
 	const form = render();
 	form.insertAdjacentHTML(
@@ -123,5 +134,11 @@ test("they follow what the browser restores, until stopped", async () => {
 	expect(open()).toEqual(["pickup-fields", "note"]);
 	stop();
 	await click("ship");
+	expect(open()).toEqual(["pickup-fields", "note"]);
+	dispatchEvent(new PageTransitionEvent("pageshow"));
+	expect(open()).toEqual(["pickup-fields", "note"]);
+	form.reset();
+	// After what a reset would have set.
+	await new Promise((resolve) => setTimeout(resolve));
 	expect(open()).toEqual(["pickup-fields", "note"]);
 });

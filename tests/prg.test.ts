@@ -1,15 +1,19 @@
 import type { APIContext } from "astro";
 import { expect, test, vi } from "vitest";
-import { submissions } from "../src/internal.ts";
+import { omitted, submissions } from "../src/internal.ts";
 import { type PrgOptions, prg } from "../src/prg.ts";
 import { actions, given } from "./astro-actions.ts";
 
 /** The cookies of a browser, with what was last said of them. */
-class Cookies extends Map<string, { value: string }> {
+class Cookies extends Map<string, { value: string; path?: string }> {
 	options: unknown;
-	put(name: string, value: string, options: unknown) {
+	put(name: string, value: string, options: { path: string }) {
 		this.options = options;
-		super.set(name, { value });
+		super.set(name, { value, path: options.path });
+	}
+	/** A browser keeps one that is deleted at another path than its own. */
+	drop(name: string, { path }: { path?: string } = {}) {
+		if (this.get(name)?.path === path) super.delete(name);
 	}
 }
 
@@ -33,6 +37,7 @@ class Session extends Map<string, unknown> {
 async function ask(
 	session: Session | undefined,
 	{
+		origin = "http://localhost",
 		path = "/order",
 		method = "GET",
 		headers = {},
@@ -50,6 +55,7 @@ async function ask(
 		page = () =>
 			new Response("rendered", { headers: { "cache-control": "public" } }),
 	}: {
+		origin?: string;
 		path?: string;
 		method?: string;
 		headers?: Record<string, string>;
@@ -72,7 +78,7 @@ async function ask(
 		page?: () => Response;
 	} = {},
 ) {
-	const url = new URL(`http://localhost${path}`);
+	const url = new URL(origin + path);
 	const body = new FormData();
 	for (const [name, value] of [
 		["tag", "a"],
@@ -109,7 +115,7 @@ async function ask(
 		cookies: {
 			get: (name: string) => cookies.get(name),
 			set: cookies.put.bind(cookies),
-			delete: (name: string) => cookies.delete(name),
+			delete: cookies.drop.bind(cookies),
 		},
 		isPrerendered,
 		locals,
@@ -131,6 +137,8 @@ async function ask(
 		cached: got.get("cache-control"),
 		cachedByCdn:
 			got.get("cdn-cache-control") ?? got.get("surrogate-control") ?? undefined,
+		/** A header that is only named as those are. */
+		note: got.get("x-cdn-cache-control-note") ?? undefined,
 		ran,
 		given: given.get(locals),
 		sent: submissions.get(locals),
@@ -158,13 +166,15 @@ test("a form's action runs, and its page shows once what was sent and is wrong",
 		sameSite: "lax",
 		secure: false,
 	});
+	expect([...session.cookies.keys()]).toEqual(["formfor"]);
 
 	expect((await ask(session, { path: "/other" })).given).toBeUndefined();
 	const headers = { "sec-purpose": "prefetch;prerender" };
 	expect((await ask(session, { headers })).given).toBeUndefined();
 	expect((await ask(session, { method: "HEAD" })).given).toBeUndefined();
 
-	const shown = await ask(session);
+	// For another purpose than to have the page ahead.
+	const shown = await ask(session, { headers: { "sec-purpose": "other" } });
 	expect(shown.answer).toBe("rendered");
 	expect(shown.given).toEqual({
 		name: "order",
@@ -186,6 +196,12 @@ test("a form's action runs, and its page shows once what was sent and is wrong",
 	expect([after.given, after.cached]).toEqual([undefined, "public"]);
 	// Cloudflare KV takes one write a second to a session, and the page is asked for at once.
 	expect(session.writes).toBe(1);
+});
+
+test("by HTTPS, the cookie is sent by that alone", async () => {
+	const session = new Session();
+	await ask(session, { ...post, origin: "https://localhost" });
+	expect(session.cookies.options).toMatchObject({ secure: true });
 });
 
 test("what an earlier form sent is not shown for a later one", async () => {
@@ -225,7 +241,10 @@ test("the page may answer an action that succeeds with a redirect", async () => 
 test.each([
 	[
 		"that Astro refused for its size",
-		{ code: "CONTENT_TOO_LARGE", message: "Request body exceeds 9 bytes" },
+		{
+			code: "CONTENT_TOO_LARGE",
+			message: "Request body exceeds 1048576 bytes",
+		},
 		{},
 	],
 	["for no action, of no known size", { code: "NOT_FOUND", message: "" }, {}],
@@ -251,9 +270,35 @@ test.each([
 );
 
 test.each([
+	"text/plain",
+	"text/plain;multipart/form-data",
+	"multipart/form-data-like",
+])(
+	"a body of the type %s, whose size Astro does not limit, is not read",
+	async (type) => {
+		const formData = vi.spyOn(Request.prototype, "formData");
+		const error = { code: "UNSUPPORTED_MEDIA_TYPE" };
+		const headers = { "content-type": type };
+		await ask(undefined, { ...post, error, raw: "a", headers });
+		expect(formData).not.toHaveBeenCalled();
+	},
+);
+
+test("the type of a form's body is one in any case", async () => {
+	const headers = { "content-type": "Application/X-WWW-Form-Urlencoded" };
+	const { sent } = await ask(undefined, { ...post, raw: "tag=a", headers });
+	expect(sent?.values.get("tag")).toEqual(["a"]);
+});
+
+test.each([
 	[{ code: "CONTENT_TOO_LARGE", message: "Choose a smaller file" }, {}],
+	[{ code: "CONTENT_TOO_LARGE", message: "Request body exceeds 9 bytes." }, {}],
+	[
+		{ code: "CONTENT_TOO_LARGE", message: "A Request body exceeds 9 bytes" },
+		{},
+	],
 	[{ code: "NOT_FOUND", message: "No such store" }, {}],
-	[{ code: "NOT_FOUND", message: "" }, { "content-length": "99" }],
+	[{ code: "NOT_FOUND", message: "" }, { "content-length": "1048576" }],
 ])(
 	"an action's own error, though of a code of Astro's, keeps the values: %o",
 	async (error, headers) => {
@@ -321,6 +366,10 @@ test("an action's NOT_FOUND does not make its page one that is not there", async
 	expect((await ask(undefined, request)).status).toBe(400);
 	// The page's own.
 	expect((await ask(undefined, { ...post, page })).status).toBe(404);
+	const away = () => Response.redirect("http://localhost/stores");
+	expect(
+		(await ask(undefined, { ...request, page: away, locals: {} })).status,
+	).toBe(302);
 });
 
 test("a name that is sent very many times takes no long time", async () => {
@@ -366,6 +415,7 @@ test("with a route cache, the POST is answered, and what it shows is not cached"
 	const headers = {
 		"cdn-cache-control": "max-age=300",
 		"surrogate-control": "max-age=300",
+		"x-cdn-cache-control-note": "a",
 	};
 	const page = () => {
 		cache.set({ maxAge: 300 });
@@ -373,7 +423,7 @@ test("with a route cache, the POST is answered, and what it shows is not cached"
 	};
 	const posted = await ask(session, { ...post, cache, page });
 	expect([posted.answer, posted.cached]).toEqual(["rendered", "no-store"]);
-	expect(posted.cachedByCdn).toBeUndefined();
+	expect([posted.cachedByCdn, posted.note]).toEqual([undefined, "a"]);
 	// After the page's own.
 	expect(calls).toEqual([{ maxAge: 300 }, false]);
 	expect(session.size).toBe(0);
@@ -381,6 +431,9 @@ test("with a route cache, the POST is answered, and what it shows is not cached"
 
 test("in development, a field that is refused and was not sent is told of", async () => {
 	const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+	// Of an error of no field, nothing is.
+	await ask(undefined, post);
+	expect(warn).not.toHaveBeenCalled();
 	const error = {
 		code: "BAD_REQUEST",
 		type: "AstroActionInputError",
@@ -410,6 +463,22 @@ test("omit adds names to those with password, or says which instead", async () =
 		"changePassword",
 		"card",
 	]);
+	// The action has it too, for its messages.
+	const locals = {};
+	await ask(undefined, { ...post, options: { omit: ["card"] }, locals });
+	expect(omitted.get(locals)?.("card", "c")).toBe(true);
+});
+
+test("a checkbox is kept whatever it is of, as one that shows the password", async () => {
+	const { sent } = await ask(undefined, {
+		...post,
+		raw: "showPassword=true&hidePassword=false&password=p",
+		headers: { "content-type": "application/x-www-form-urlencoded" },
+	});
+	expect([...(sent?.values.keys() ?? [])]).toEqual([
+		"showPassword",
+		"hidePassword",
+	]);
 });
 
 test.each([
@@ -431,16 +500,17 @@ test.each([
 
 test("errors that are longer than any form are shown, and not kept in the session", async () => {
 	const session = new Session();
-	const long = (length: number) =>
-		ask(session, {
-			...post,
-			error: { ...refused, message: "x".repeat(length) },
-		});
-	const posted = await long(1024 * 1024);
+	/** Of an error that is so long as the session has it. */
+	const long = (length: number) => {
+		const { length: rest } = JSON.stringify({ ...refused, message: "" });
+		const error = { ...refused, message: "x".repeat(length - rest) };
+		return ask(session, { ...post, error });
+	};
+	const posted = await long(1024 * 1024 + 1);
 	expect([posted.answer, posted.given?.name]).toEqual(["rendered", "order"]);
 	expect(posted.sent?.values.get("tag")).toEqual(["a", "b"]);
 	expect(session.size).toBe(0);
-	expect((await long(1000)).status).toBe(303);
+	expect((await long(1024 * 1024)).status).toBe(303);
 	expect(session.size).toBe(1);
 });
 

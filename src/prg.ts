@@ -41,7 +41,10 @@ interface Flash {
  */
 const COOKIE = "formfor";
 
-/** The types of a form's body. Astro reads JSON too, and an action may refuse what it says. */
+/**
+ * The types of a form's body. Astro reads JSON too, and an action may refuse what it says. One of
+ * another type it does not read, nor hold to its size limit, so that it may be of any size.
+ */
 const FORM_TYPE =
 	/^(application\/x-www-form-urlencoded|multipart\/form-data)(;|$)/i;
 
@@ -79,7 +82,8 @@ async function read(error: ActionError, request: Request) {
 /** Whether Astro takes the path: it answers one it cannot decode with a 400. */
 function isValid(path: string) {
 	try {
-		return decodeURI(path) !== "";
+		decodeURI(path);
+		return true;
 	} catch {
 		return false;
 	}

@@ -29,8 +29,8 @@ export function syncBranches(form: HTMLFormElement): () => void {
 		for (const _ of branches) {
 			const sent = new FormData(form);
 			for (const element of branches) {
-				const { branch = "", when } = element.dataset;
-				const values = sent.getAll(branch);
+				const { branch, when } = element.dataset;
+				const values = sent.getAll(branch as string);
 				const wanted: unknown[] | undefined = when && JSON.parse(when);
 				const active = wanted
 					? values.some((value) => wanted.includes(value))

@@ -55,6 +55,8 @@ test("the values are the initial ones until the form is sent", () => {
 	]);
 	expect(f.name[Symbol.iterator]).toBeUndefined();
 	expect(f.value.toString).toBeUndefined();
+	// Only the errors are listed.
+	expect(Object.keys(f.value)).toEqual([]);
 });
 
 test("what was sent replaces all the initial values, in the form of its action only", () => {
@@ -126,7 +128,9 @@ test("the errors can be listed, as for a summary of them", () => {
 
 test("an error of no message, which would show nothing, cannot be thrown", () => {
 	for (const errors of [{}, { zip: undefined }, { zip: [] }])
-		expect(() => fieldErrors(errors)).toThrow(TypeError);
+		expect(() => fieldErrors(errors)).toThrow(
+			new TypeError("[formfor] fieldErrors() was given no message."),
+		);
 });
 
 test("an action's own errors of its fields are as those of its schema", () => {

@@ -147,6 +147,12 @@ test("an empty field is a missing one, for the message of its own type", async (
 	expect(await send(size, { size: "" })).toEqual({ size: "" });
 });
 
+test("a file that is empty, or has no name, is one all the same", async () => {
+	const input = z.object({ doc: z.instanceof(File) });
+	for (const doc of [new File([], "a.txt"), new File(["a"], "")])
+		expect(await send(input, { doc })).toEqual({ doc });
+});
+
 test("a box that is not checked is false, whatever its default", async () => {
 	const input = z.object({
 		news: z.boolean().default(true),
@@ -252,6 +258,29 @@ test("a field of several types is made the one that fits what was sent", async (
 	});
 	const arktype = type({ count: "number | undefined" });
 	expect(await send(arktype, { count: "5" })).toEqual({ count: 5 });
+	// A box that is not checked, though the field takes more than a boolean.
+	const box = z.object({ news: z.boolean().or(z.undefined()) });
+	expect(await send(box, {})).toEqual({ news: false });
+	// Beside its type, the limits of one are no types of it.
+	const limits = [{ maximum: 2 }, { minimum: 5 }];
+	const outside = z.object({ n: z.number().meta({ anyOf: limits }) });
+	expect(await send(outside, { n: "5" })).toEqual({ n: 5 });
+});
+
+test("a field that takes one value has the first of those sent", async () => {
+	const input = z.object({
+		name: z.string(),
+		// Its JSON Schema has a type and, for the two patterns, an `allOf`.
+		code: z.string().regex(/^./).regex(/.$/),
+		// That of a class has none.
+		doc: z.string().or(z.instanceof(File)),
+	});
+	const two = ["a", "b"];
+	expect(await send(input, { name: two, code: two, doc: two })).toEqual({
+		name: "a",
+		code: "a",
+		doc: "a",
+	});
 });
 
 test("a number of spaces alone is a missing one, and a string of them is not", async () => {
@@ -294,6 +323,30 @@ test("a list with nothing chosen is empty, or missing where the schema takes no 
 		nullable: null,
 	});
 	expect(await send(z.object({ some }), {})).toEqual([["some", "Choose one"]]);
+	expect(await send(z.object({ some }), { some: ["a"] })).toEqual({
+		some: ["a"],
+	});
+	const either = z.union([z.array(z.number()).min(1), z.array(z.string())]);
+	expect(await send(z.object({ either: either.optional() }), {})).toEqual({
+		either: [],
+	});
+});
+
+test("where a union is not told, a list is missing as all its variants have it", async () => {
+	const some = z.array(z.string()).min(1, "Choose one");
+	const beside = z
+		.object({ some })
+		.and(
+			z.union([z.object({ email: z.string() }), z.object({ tel: z.string() })]),
+		);
+	expect(await send(beside, { email: "a", tel: "1" })).toEqual([
+		["some", "Choose one"],
+	]);
+	const inOne = z.union([
+		z.object({ some }),
+		z.object({ some: some.optional() }),
+	]);
+	expect(await send(inOne, {})).toEqual({});
 });
 
 test("a field of any type has all that is sent", async () => {
@@ -303,6 +356,10 @@ test("a field of any type has all that is sent", async () => {
 	expect(
 		await send(input, { set: ["1", "2"], more: ["a", "b"], one: "c" }),
 	).toEqual({ set: new Set(["1", "2"]), more: ["a", "b"], one: "c" });
+	const nullable = z.object({ set: input.shape.set.nullable() });
+	expect(await send(nullable, { set: ["1", "2"] })).toEqual({
+		set: new Set(["1", "2"]),
+	});
 });
 
 test("a record has its boxes that are not checked", async () => {
@@ -327,6 +384,44 @@ test("a union may be told by a box, or by the fields that were sent", async () =
 		z.object({ n: z.string() }),
 	]);
 	expect(await send(either, { n: "a" })).toEqual({ n: "a" });
+});
+
+test("a union told by the fields that were sent has the types of that variant", async () => {
+	const phone = z.object({ phone: z.string(), n: z.string() });
+	const required = z.union([
+		z.object({ email: z.string(), n: z.number() }),
+		phone,
+	]);
+	expect(await send(required, { email: "a", n: "3" })).toEqual({
+		email: "a",
+		n: 3,
+	});
+	const optional = z.union([
+		z.object({ email: z.string().optional(), n: z.number() }),
+		phone,
+	]);
+	expect(await send(optional, { phone: "1", n: "3" })).toEqual({
+		phone: "1",
+		n: "3",
+	});
+});
+
+test("a union may be told by a field that takes null, or a type beside its options", async () => {
+	const nullable = z.union([
+		z.object({ k: z.literal("a").nullable(), n: z.string() }),
+		z.object({ k: z.literal("b"), n: z.number() }),
+	]);
+	expect(await send(nullable, { k: "b", n: "3" })).toEqual({ k: "b", n: 3 });
+	const none = z.union([
+		z.object({ k: z.literal("a").nullable(), n: z.number() }),
+		z.object({ k: z.literal("b"), n: z.string() }),
+	]);
+	expect(await send(none, { n: "3" })).toEqual({ k: null, n: 3 });
+	const mixed = z.union([
+		z.object({ k: z.literal("a").or(z.number()), n: z.number() }),
+		z.object({ k: z.literal("b"), n: z.string() }),
+	]);
+	expect(await send(mixed, { k: "5", n: "3" })).toEqual({ k: 5, n: 3 });
 });
 
 test("a wrong option beside a union, or in a variant, is wrong alone", async () => {
@@ -430,6 +525,17 @@ test("a union may have fields beside it, options by reference, and be told by no
 	expect(await send(either, { phone: "1" })).toEqual({ phone: "1" });
 });
 
+test("of an intersection, a missing field has the message of its own type", async () => {
+	const input = v.intersect([
+		v.object({ a: v.string("No a") }),
+		v.object({ b: v.string("No b") }),
+	]);
+	expect(await send(toStandardJsonSchema(input), {})).toEqual([
+		["a", "No a"],
+		["b", "No b"],
+	]);
+});
+
 test("a loose object has the other fields that the form sends", async () => {
 	const values = { name: "a", toString: "b", list: "1" };
 	const loose = z.looseObject({ name: z.string() });
@@ -440,6 +546,13 @@ test("a loose object has the other fields that the form sends", async () => {
 	]);
 	const counts = z.record(z.string(), z.number());
 	expect(await send(counts, { a: "1", b: "2" })).toEqual({ a: 1, b: 2 });
+	const beside = z
+		.record(z.string(), z.string())
+		.and(z.object({ name: z.string() }));
+	expect(await send(beside, { name: "a", b: "c" })).toEqual({
+		name: "a",
+		b: "c",
+	});
 	expect(await send(z.object({ name: z.string() }), values)).toEqual({
 		name: "a",
 	});
@@ -458,6 +571,14 @@ test("what is wrong with no one field has no path", async () => {
 	]);
 	const zod = z.object({ a: z.string() }).refine(() => false, "Closed");
 	expect(await send(zod, { a: "1" })).toEqual([["", "Closed"]]);
+	// Valibot's issue then has no path at all.
+	const valibot = v.pipe(
+		v.object({ a: v.string() }),
+		v.check(() => false, "Closed"),
+	);
+	expect(await send(toStandardJsonSchema(valibot), { a: "1" })).toEqual([
+		["", "Closed"],
+	]);
 });
 
 test("what is wrong is told without what was sent, which may be a password", async () => {
@@ -487,9 +608,16 @@ test("what is wrong is told without what was sent, which may be a password", asy
 		["passwordPin", expect.stringContaining("(was ...)")],
 	]);
 	const integer = v.object({ password: v.pipe(v.number(), v.integer()) });
+	// As JavaScript writes them: 12.55, 1.5e-10.
+	for (const password of ["12.55", "0.00000000015"])
+		expect(await send(toStandardJsonSchema(integer), { password })).toEqual([
+			["password", "Invalid integer: Received ..."],
+		]);
+	const small = v.object({ password: v.pipe(v.number(), v.maxValue(9)) });
+	// And 1e+21.
 	expect(
-		await send(toStandardJsonSchema(integer), { password: "12.5" }),
-	).toEqual([["password", "Invalid integer: Received ..."]]);
+		await send(toStandardJsonSchema(small), { password: `1${"0".repeat(21)}` }),
+	).toEqual([["password", "Invalid value: Expected <=9 but received ..."]]);
 	const pins = type({ passwords: "number[]", n: "number" }).narrow((_, ctx) =>
 		ctx.mustBe("other"),
 	);
@@ -503,11 +631,11 @@ test("what is wrong is told without what was sent, which may be a password", asy
 	const action = defineFormAction({ input: valibot, handler: () => {} });
 	const run = action as unknown as (...given: unknown[]) => Promise<unknown>;
 	const error = await run(sent(values), { locals: {} }).catch((err) => err);
-	expect(Object.keys((error as { issues: object[] }).issues[0] ?? {})).toEqual([
-		"code",
-		"path",
-		"message",
-	]);
+	expect((error as { issues: object[] }).issues[0]).toStrictEqual({
+		code: "custom",
+		path: ["password"],
+		message: 'Invalid digits: Received "..."',
+	});
 });
 
 test("the messages are without the values that prg() is told to omit", async () => {
