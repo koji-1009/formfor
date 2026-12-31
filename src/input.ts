@@ -40,8 +40,9 @@ interface Variant {
 }
 
 /**
- * JSON Schema has no word for a file or a date. By these Zod, Valibot and ArkType, in this order,
- * then say nothing of a field, instead of throwing. Each leaves alone what is for the others.
+ * JSON Schema has no word for a file or a date. By the first three, Zod, Valibot and ArkType, in
+ * this order, then say nothing of a field, instead of throwing. By the others, Zod and Valibot tell
+ * that an object is loose where they would not. Each leaves alone what is for the others.
  */
 const OPTIONS = {
 	target: "draft-2020-12",
@@ -49,6 +50,22 @@ const OPTIONS = {
 		unrepresentable: "any",
 		errorMode: "ignore",
 		fallback: ({ base }: { base: unknown }) => base,
+		// Zod makes one object of those of an intersection, without that one is loose, unless the
+		// intersection has a keyword of an object already.
+		override: ({ jsonSchema }: { jsonSchema: Node }) => {
+			if (jsonSchema.allOf) jsonSchema.required ??= [];
+		},
+		// Valibot tells nothing of it. By `undefined`, it keeps its own.
+		overrideSchema: ({
+			valibotSchema,
+			jsonSchema,
+		}: {
+			valibotSchema: { type: string };
+			jsonSchema: Node;
+		}) =>
+			valibotSchema.type === "loose_object"
+				? { ...jsonSchema, additionalProperties: {} }
+				: undefined,
 	},
 } as const;
 
@@ -63,6 +80,9 @@ const takes = (parts: Part[], type: string) =>
 const literalsOf = (parts: Part[]) => parts.flatMap(({ only = [] }) => only);
 /** Whether a field takes only some values, which may tell its variant from others. */
 const isChoice = (parts: Part[]) => parts.every(({ only }) => only);
+/** Whether a field is of a type that is not told, as of a set. */
+const isAny = (parts: Part[]) =>
+	parts.every(({ types }) => types.every((type) => type === "null"));
 
 /** Looks at a field's types once, as very many values may be sent of a list. */
 function converterOf(parts: Part[]) {
@@ -103,11 +123,7 @@ function readField(
 		if (takes(parts, "null")) return null;
 		return isRequired ? [] : undefined;
 	}
-	// Of a type that is not told, as of a set.
-	const isAny = parts.every(({ types }) =>
-		types.every((type) => type === "null"),
-	);
-	return isAny && all.length > 1 ? all : converterOf(parts)(all[0]);
+	return isAny(parts) && all.length > 1 ? all : converterOf(parts)(all[0]);
 }
 
 /** One variant with the fields of two, each of the types it has in either. */
@@ -119,7 +135,19 @@ const merge = (a: Variant, b: Variant, required: string[]): Variant => ({
 		]),
 	),
 	required: new Set(required),
-	others: a.others ?? b.others,
+	others:
+		a.others && b.others ? [...a.others, ...b.others] : (a.others ?? b.others),
+});
+
+/** A variant beside another in an intersection, whose type for the others tells that of its own. */
+const beside = (own: Variant, { fields, others = [] }: Variant): Variant => ({
+	...own,
+	fields: new Map(
+		[...own.fields].map(([name, parts]) => [
+			name,
+			isAny(parts) && !fields.has(name) ? [...parts, ...others] : parts,
+		]),
+	),
 });
 
 /** The objects that a schema takes, by its JSON Schema. */
@@ -168,7 +196,9 @@ function variantsOfRoot(root: Node): Variant[] {
 				.map(variantsOf)
 				.reduce((some, others) =>
 					some.flatMap((a) =>
-						others.map((b) => merge(a, b, [...a.required, ...b.required])),
+						others.map((b) =>
+							merge(beside(a, b), beside(b, a), [...a.required, ...b.required]),
+						),
 					),
 				);
 		const { properties = {}, required = [], additionalProperties } = found;

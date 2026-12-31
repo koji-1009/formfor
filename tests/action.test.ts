@@ -561,6 +561,86 @@ test("a loose object has the other fields that the form sends", async () => {
 	).toMatchObject({ list: "1" });
 });
 
+const looseZod = z.looseObject({ a: z.string() });
+const looseValibot = v.looseObject({ a: v.string() });
+test.each([
+	["Zod beside another", looseZod.and(z.looseObject({ b: z.literal("2") }))],
+	["Zod beside one that is not", looseZod.and(z.object({ b: z.string() }))],
+	[
+		"Zod beside a union",
+		looseZod.and(
+			z.union([
+				z.object({ b: z.literal("1") }),
+				z.object({ b: z.literal("2") }),
+			]),
+		),
+	],
+	["Valibot", toStandardJsonSchema(looseValibot)],
+	[
+		"Valibot in a pipe",
+		toStandardJsonSchema(
+			v.pipe(
+				looseValibot,
+				v.check(() => true),
+			),
+		),
+	],
+	[
+		"Valibot beside another",
+		toStandardJsonSchema(
+			v.intersect([looseValibot, v.object({ b: v.string() })]),
+		),
+	],
+])("a loose object of %s has the other fields too", async (_, input) => {
+	const values = { a: "1", b: "2", c: "3" };
+	expect(await send(input, values)).toEqual(values);
+});
+
+test("beside a loose object, the other fields are of the type another has for them", async () => {
+	const n = z.number();
+	const input = z.looseObject({ a: n }).and(z.object({ b: n }).catchall(n));
+	const values = { a: "1", b: "2", c: "3" };
+	expect(await send(input, values)).toEqual({ a: 1, b: 2, c: 3 });
+});
+
+const untold = z.object({ a: z.any() });
+const numbers = z.object({}).catchall(z.number());
+test.each([
+	["before", untold.and(numbers)],
+	["after", numbers.and(untold)],
+])(
+	"a field of any type %s an object is of the type that has for the others",
+	async (_, input) => {
+		expect(await send(input, { a: "1" })).toEqual({ a: 1 });
+	},
+);
+
+test("a field that an object names is not of the type it has for the others", async () => {
+	const named = z.object({ a: z.number() }).catchall(z.string());
+	const values = { a: "1", b: "2" };
+	expect(await send(untold.and(named), values)).toEqual({ a: 1, b: "2" });
+});
+
+test("a choice tells its variant beside an object that takes any others", async () => {
+	const choice = z.union([
+		z.object({ a: z.literal("1"), b: z.number() }),
+		z.object({ a: z.literal("2"), b: z.string() }),
+	]);
+	const input = choice.and(z.record(z.string(), z.any()));
+	expect(await send(input, { a: "1", b: "2" })).toEqual({ a: "1", b: 2 });
+});
+
+test.each([
+	["a strict object of Zod", z.strictObject({ a: z.string() })],
+	[
+		"a strict object of Valibot",
+		toStandardJsonSchema(v.strictObject({ a: v.string() })),
+	],
+	["ArkType, which would keep them", type({ a: "string" })],
+])("the other fields are left out for %s", async (_, input) => {
+	expect(await send(input, { a: "1", c: "3" })).toEqual({ a: "1" });
+});
+
 test("what is wrong with no one field has no path", async () => {
 	const input = type({ method: "'ship'", zip: "string" }).or({
 		method: "'pickup' | 'locker'",

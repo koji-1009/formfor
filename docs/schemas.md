@@ -53,6 +53,12 @@ An array has every value sent by its name.
 - An empty field among others keeps its place, as a missing value.
 - A field whose type JSON Schema cannot tell, such as a `z.set()` in a `z.preprocess()`, has an array where several values are sent, and the value alone where one is.
 
+### Fields the schema does not name
+
+A field that the schema does not name is left out, even for `z.strictObject()`, which so does not refuse it. A schema that takes others has them: `z.looseObject()`, `v.looseObject()`, a record, or an object with a type for the rest, as by `.catchall()`.
+
+An object of ArkType would keep them, but its JSON Schema does not tell of them, so they are left out for it too. To have them, say so: `type({ name: "string", "[string]": "unknown" })`.
+
 ### Dates
 
 A control has a date as a string, so take a string and make the date of it:
