@@ -1,0 +1,37 @@
+# AGENTS.md
+
+The contract is `README.md`.
+
+## Commands
+
+```sh
+pnpm install  # Node from .node-version; pnpm from packageManager
+pnpm exec playwright install --only-shell chromium
+pnpm test     # typecheck, Biome, build, tests at 100% coverage
+pnpm format   # Biome format and safe fixes
+```
+
+`pnpm test` must pass before a change is done.
+
+## Layout
+
+| Path                                      | Role                                                                 |
+| ----------------------------------------- | -------------------------------------------------------------------- |
+| `src/index.ts`                            | `getForm` and `fieldErrors`                                          |
+| `src/types.ts`                            | what a schema says of its form's fields                              |
+| `src/prg.ts`                              | the middleware                                                       |
+| `src/client.ts`                           | `syncBranches`; it imports nothing                                   |
+| `src/internal.ts`                         | what `prg()` hands `getForm`                                         |
+| `tests/form.test.ts`, `tests/prg.test.ts` | `src/` on its own, with `tests/astro-actions.ts` for `astro:actions` |
+| `tests/client.browser.test.ts`            | `syncBranches` in Chromium                                           |
+| `tests/astro.test.ts`                     | the built package in `tests/fixtures/app`, with Astro and Chromium   |
+| `tests/fixtures/app/src/contract.ts`      | what the types take and refuse, compiled by `tests/astro.test.ts`    |
+
+## Rules
+
+1. **Test first**, by behaviour, at 100% coverage. Remove a branch no input reaches.
+2. **No dependencies**, and no `.astro` files. `astro` stays in `peerDependencies`: by it Astro bundles the package, which `astro:actions` needs.
+3. **A limit has a reason**, in `README.md` or in a comment at its code. One for a bug of Astro goes when Astro fixes it.
+4. **The README is the contract.** A change a user can see updates it in the same commit.
+
+Commits follow [Conventional Commits](https://www.conventionalcommits.org/en/v1.0.0/).
