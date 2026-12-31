@@ -1,6 +1,6 @@
 # AGENTS.md
 
-The contract is `README.md`.
+The contract is `README.md`, the overview, and `docs/`: `docs/guide.md`, the action and its form; `docs/schemas.md`, what a schema takes of a form; `docs/prg.md`, the middleware.
 
 ## Commands
 
@@ -33,7 +33,7 @@ pnpm format   # Biome format and safe fixes
 
 1. **Test first**, by behaviour, at 100% coverage. Remove a branch no input reaches.
 2. **No dependencies**, and no `.astro` files. `astro` stays in `peerDependencies`: by it Astro bundles the package, which `astro:actions` needs.
-3. **A limit has a reason**, in `README.md` or in a comment at its code. One for a bug of Astro goes when Astro fixes it.
-4. **The README is the contract.** A change a user can see updates it in the same commit.
+3. **A limit has a reason**, in `README.md`, in `docs/` or in a comment at its code. One for a bug of Astro goes when Astro fixes it.
+4. **The README and `docs/` are the contract.** A change a user can see updates, in the same commit, the page of `docs/` that states it, and the README where its summary changes.
 
 Commits follow [Conventional Commits](https://www.conventionalcommits.org/en/v1.0.0/).
