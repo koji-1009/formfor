@@ -4,8 +4,15 @@ import { defineAction } from "astro:actions";
 import { toStandardJsonSchema } from "@valibot/to-json-schema";
 import { type } from "arktype";
 import type { AstroGlobal } from "astro";
+import type { HTMLAttributes } from "astro/types";
 import { z } from "astro/zod";
-import { defineFormAction, fieldErrors, getForm } from "formfor";
+import {
+	defineFormAction,
+	type Fields,
+	type Form,
+	fieldErrors,
+	getForm,
+} from "formfor";
 import * as v from "valibot";
 
 const handler = () => {};
@@ -202,19 +209,35 @@ export function errors(input: z.output<typeof union>) {
 }
 
 export function options(page: AstroGlobal) {
-	// @ts-expect-error a file needs multipart
-	getForm(upload, page);
-	const blob = z.object({ file: z.instanceof(Blob) });
-	// @ts-expect-error the same
-	getForm(defineFormAction({ input: blob, handler }), page);
+	// A part of a form, which has only the fields, needs no multipart.
+	const part = getForm(upload, page, { to: "/upload" });
+	part.input({ name: "file", type: "file" });
+	const { file }: Fields<{ file: File }>["name"] = part.name;
+	const sent = getForm(upload, page, { multipart: true });
+	const whole: Form<{ file: File }> = sent;
+	const input = z.object({ file: z.instanceof(Blob) });
+	const blob = getForm(defineFormAction({ input, handler }), page);
+	const attrs: HTMLAttributes<"form">[] = [
+		{ ...whole.attrs },
+		{ ...getForm(order, page).attrs },
+		// @ts-expect-error a form with a file needs multipart
+		{ ...part.attrs },
+		// @ts-expect-error the same
+		{ ...blob.attrs },
+		// @ts-expect-error the same
+		{ ...getForm(upload, page, { multipart: undefined }).attrs },
+	];
 	// @ts-expect-error no field is a file
 	getForm(order, page, { multipart: true });
+	// @ts-expect-error it is only ever true
+	getForm(upload, page, { multipart: false });
 	// @ts-expect-error a field of another variant
 	getForm(order, page, { initial: { method: "shipping", storeId: "1" } });
 	// @ts-expect-error a field of a variant without the discriminator
 	getForm(order, page, { initial: { storeId: "1", note: "n" } });
 	// @ts-expect-error a date is given as its control has it, which a Date does not say
 	getForm(event, page, { initial: { on: new Date() } });
+	return [file, attrs];
 }
 
 export function actions(page: AstroGlobal) {

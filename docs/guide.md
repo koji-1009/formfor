@@ -51,11 +51,11 @@ const f = getForm(action, Astro, options);
 
 `getForm` takes an action that `defineFormAction` defines, and runs only on the server.
 
-| Option      | Meaning                                                                                                                                       |
-| ----------- | --------------------------------------------------------------------------------------------------------------------------------------------- |
-| `initial`   | the values before the form is sent; a field of one variant of a union needs the field that tells the variants apart beside it                 |
-| `multipart` | `true` for a schema with a file, which fails to compile without it, as the browser would send only the file's name; not allowed for any other |
-| `to`        | the [page the form posts to](#a-form-that-posts-to-another-page), if that is not the one it is on                                             |
+| Option      | Meaning                                                                                                                       |
+| ----------- | ----------------------------------------------------------------------------------------------------------------------------- |
+| `initial`   | the values before the form is sent; a field of one variant of a union needs the field that tells the variants apart beside it |
+| `multipart` | `true` for the `<form>` of a schema [with a file](#files); not allowed for any other schema                                   |
+| `to`        | the [page the form posts to](#a-form-that-posts-to-another-page), if that is not the one it is on                             |
 
 Of the form itself, it gives:
 
@@ -117,6 +117,21 @@ Once the form is refused, what was sent replaces all the initial values. This ne
 ```
 
 A file and a password are never shown again: the user chooses or enters them anew.
+
+### Files
+
+Without `multipart: true`, the browser would send only the name of a file. So for a schema with a file, `<form {...f.attrs}>` fails to compile without it:
+
+```astro
+---
+const f = getForm(actions.upload, Astro, { multipart: true });
+---
+<form action={f.action} {...f.attrs}>
+	<f.input name="photo" type="file" />
+</form>
+```
+
+A component that has only some fields of the form, and not the `<form>`, may leave it out.
 
 ### A form that posts to another page
 
@@ -218,6 +233,10 @@ In the types, at `defineFormAction`:
 
 - `the field "card" takes nothing that a form sends`: it is an object, a date or a tuple ([What a schema may take](schemas.md#what-a-schema-may-take)).
 - `the schema must take an object, or a union of them`: it takes something else too, as with `.optional()` or `z.preprocess()` around the whole of it.
+
+In the types, at a `<form>`:
+
+- `a form with a file needs multipart: true`: the option is missing at `getForm` ([Files](#files)).
 
 In development, in the server's console:
 
