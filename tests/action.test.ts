@@ -561,6 +561,47 @@ test("a loose object has the other fields that the form sends", async () => {
 	).toMatchObject({ list: "1" });
 });
 
+const text = z.string();
+const orEmpty = text.or(z.literal(""));
+const some = z.array(text.optional());
+test.each([
+	["an empty string", orEmpty.optional(), { memo: "" }, {}],
+	["an array", some, { memo: [undefined] }, { memo: [] }],
+	["null, which both are", text.nullish(), { memo: null }, { memo: null }],
+])(
+	"a field sent empty is told from one not sent by %s",
+	async (_, memo, empty, unsent) => {
+		const input = z.object({ memo });
+		expect(await send(input, { memo: "" })).toStrictEqual(empty);
+		expect(await send(input, {})).toStrictEqual(unsent);
+	},
+);
+
+const rest = z.object({});
+test.each([
+	["a loose object", z.looseObject({}), {}],
+	["null", rest.catchall(text.nullable()), { memo: null }],
+	["an empty string", rest.catchall(orEmpty), { memo: "" }],
+	["an array", rest.catchall(some), { memo: [undefined] }],
+	[
+		"null of Valibot",
+		toStandardJsonSchema(v.objectWithRest({}, v.nullable(v.string()))),
+		{ memo: null },
+	],
+	["null of ArkType", type({ "[string]": "string | null" }), { memo: null }],
+])(
+	"of the fields a schema does not name, one sent empty is, by %s, %o",
+	async (_, input, empty) => {
+		expect(await send(input, { memo: "" })).toStrictEqual(empty);
+		expect(await send(input, {})).toStrictEqual({});
+	},
+);
+
+test("an array that takes no missing value refuses an empty field", async () => {
+	const input = z.object({ memo: z.array(z.string("No memo")) });
+	expect(await send(input, { memo: "" })).toEqual([["memo.0", "No memo"]]);
+});
+
 const looseZod = z.looseObject({ a: z.string() });
 const looseValibot = v.looseObject({ a: v.string() });
 test.each([

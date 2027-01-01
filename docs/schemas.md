@@ -37,6 +37,26 @@ z.string().min(1, "Enter a name"); // not shown for one
 - An empty string is kept where the schema has it as a value, as in `z.enum(["", "s"])`.
 - Take a string by `z.string()`, not `z.coerce.string()`, which makes `"undefined"` of a missing one.
 
+### Empty, or not sent
+
+To tell a field that was left empty from one that the form did not send, as of a control that is disabled or not there, give the empty one a value of its own:
+
+| Field                                     | Sent empty    | Not sent    |
+| ----------------------------------------- | ------------- | ----------- |
+| `z.string().or(z.literal("")).optional()` | `""`          | `undefined` |
+| `z.array(z.string().optional())`          | `[undefined]` | `[]`        |
+| `z.string().nullish()`                    | `null`        | `null`      |
+
+Of the fields [the schema does not name](#fields-the-schema-does-not-name), `z.looseObject()` leaves out an empty one as one that was not sent. An object with a type for the rest can have it:
+
+| The rest                                    | Sent empty    | Not sent |
+| ------------------------------------------- | ------------- | -------- |
+| `.catchall(z.string().nullable())`          | `null`        | no key   |
+| `.catchall(z.string().or(z.literal("")))`   | `""`          | no key   |
+| `.catchall(z.array(z.string().optional()))` | `[undefined]` | no key   |
+
+An array has to take a missing value: `z.array(z.string())` refuses an empty field.
+
 ### Checkboxes
 
 A boolean is a checkbox, which `f.checked("news")` and `f.when("news")` take.
