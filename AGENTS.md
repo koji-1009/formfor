@@ -28,6 +28,7 @@ pnpm format   # Biome format and safe fixes
 | `tests/client.browser.test.ts`       | `syncBranches` in Chromium                                           |
 | `tests/astro.test.ts`                | the built package in `tests/fixtures/app`, with Astro and Chromium   |
 | `tests/fixtures/app/src/contract.ts` | what the types take and refuse, compiled by `tests/astro.test.ts`    |
+| `tests/fixtures/app/src/wrapper.ts`  | the same, of a function around `defineFormAction`                    |
 
 ## Rules
 

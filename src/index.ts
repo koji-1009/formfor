@@ -13,7 +13,15 @@ import type {
 } from "./types.ts";
 
 export { defineFormAction, fieldErrors } from "./action.ts";
-export type { Branch, Fields, Form, FormAction } from "./types.ts";
+export type {
+	Branch,
+	CheckedSchema,
+	Fields,
+	Form,
+	FormAction,
+	OutputOf,
+	Schema,
+} from "./types.ts";
 
 type Page = Pick<AstroGlobal, "getActionResult" | "locals" | "url">;
 

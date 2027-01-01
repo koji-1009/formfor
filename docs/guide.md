@@ -43,6 +43,46 @@ if (result?.data) return Astro.redirect("/welcome");
 ---
 ```
 
+### A function of your own around it
+
+What several actions do alike, such as asking for a login, can be in a function that calls `defineFormAction`. With these types it infers as that does, and `getForm` takes its actions:
+
+```ts
+import { ActionError } from "astro:actions";
+import {
+	type CheckedSchema,
+	defineFormAction,
+	type FormAction,
+	type OutputOf,
+	type Schema,
+} from "formfor";
+
+export function defineUserAction<S extends Schema, Output>({
+	input,
+	handler,
+}: {
+	input: S & CheckedSchema<S>;
+	handler: (input: OutputOf<S>, user: User) => Output | Promise<Output>;
+}): FormAction<S, Output> {
+	return defineFormAction<S, Output>({
+		input,
+		handler: (input, { locals: { user } }) => {
+			if (!user) throw new ActionError({ code: "UNAUTHORIZED" });
+			return handler(input, user);
+		},
+	});
+}
+```
+
+| Type                    | What it is                                                                       |
+| ----------------------- | -------------------------------------------------------------------------------- |
+| `Schema`                | a schema of any validator                                                        |
+| `CheckedSchema<S>`      | what has a schema that no form can send [fail to compile](#messages), beside `S` |
+| `OutputOf<S>`           | what the schema gives, which the handler takes                                   |
+| `FormAction<S, Output>` | the action, which `getForm` takes                                                |
+
+The handler runs only once the schema accepts the input, so until then a visitor sees the errors of the fields, logged in or not.
+
 ## The form
 
 ```ts
