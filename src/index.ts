@@ -3,14 +3,7 @@
 import { ACTION_QUERY_PARAMS, isInputError } from "astro:actions";
 import type { AstroGlobal } from "astro";
 import { submissions } from "./internal.ts";
-import type {
-	Args,
-	Defined,
-	Form,
-	FormAction,
-	Schema,
-	ShapesOf,
-} from "./types.ts";
+import type { Defined, FormAction, FormOf, Options, Schema } from "./types.ts";
 
 export { defineFormAction, fieldErrors } from "./action.ts";
 export type { Branch, Fields, Form, FormAction } from "./types.ts";
@@ -24,11 +17,11 @@ const byName = <T>(get: (name: string) => T, names: string[] = []) =>
 	});
 
 /** The form of an action that `defineFormAction` defines. */
-export function getForm<S extends Schema>(
+export function getForm<S extends Schema, Multipart extends boolean = false>(
 	action: Defined<S>,
 	page: Page,
-	...[options]: Args<S>
-): Form<ShapesOf<S>> {
+	options?: Options<S, Multipart>,
+): FormOf<S, Multipart> {
 	const { actionName } = ACTION_QUERY_PARAMS;
 	const name = new URLSearchParams(String(action)).get(actionName) as string;
 	const error = page.getActionResult(action as FormAction<S, unknown>)?.error;
@@ -118,5 +111,5 @@ export function getForm<S extends Schema>(
 		},
 		formError: formErrors[0],
 		formErrors,
-	} as unknown as Form<ShapesOf<S>>;
+	} as unknown as FormOf<S, Multipart>;
 }

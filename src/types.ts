@@ -164,15 +164,20 @@ interface FormAttrs {
 	readonly method: "post";
 	readonly enctype: "multipart/form-data" | undefined;
 }
+/** What no `<form>` takes, as the browser would send only the name of a file. */
+interface NoFileAttrs {
+	readonly method: "post";
+	readonly enctype: Rejected<"a form with a file needs multipart: true">;
+}
 
-export interface Form<Shape> extends Fields<Shape> {
+export interface Form<Shape, Attrs = FormAttrs> extends Fields<Shape> {
 	readonly action: string;
 	/**
 	 * For the `<form>`, beside `action`. That is not here, as a form may have one of its own: Astro
 	 * renders an attribute twice that a tag has in a spread and after it, and the browser takes the
 	 * first.
 	 */
-	readonly attrs: FormAttrs;
+	readonly attrs: Attrs;
 	/** The first of `formErrors`. */
 	readonly formError: string | undefined;
 	/**
@@ -237,13 +242,19 @@ type HasFile<Shape> = true extends (
 	? true
 	: false;
 
-interface Options<S> {
+export interface Options<S, Multipart> {
 	/** The values before the form is sent. */
 	initial?: Initial<ShapesOf<S>>;
 	/** The page the form posts to, as a link has it, if that is not the one it is on. */
 	to?: string;
+	/** For the `attrs` of a form with a file. Only `true`, and only where the schema has one. */
+	multipart?: Multipart & (HasFile<ShapesOf<S>> extends true ? true : never);
 }
-export type Args<S> =
-	HasFile<ShapesOf<S>> extends true
-		? [options: Options<S> & { multipart: true }]
-		: [options?: Options<S> & { multipart?: never }];
+/** The form, whose `attrs` a `<form>` takes only as they can send all its fields. */
+export type FormOf<S, Multipart> = Form<
+	ShapesOf<S>,
+	// Of `multipart: undefined`, it is `boolean`, which does not say `true`.
+	[HasFile<ShapesOf<S>>, Multipart] extends [false, unknown] | [true, true]
+		? FormAttrs
+		: NoFileAttrs
+>;
