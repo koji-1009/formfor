@@ -48,6 +48,22 @@ export const server = {
 			throw new ActionError({ code: "NOT_FOUND", message: "No such tag" });
 		},
 	}),
+	album: defineFormAction({
+		input: z
+			.object({ title: z.string() })
+			.and(
+				z.record(
+					z.templateLiteral(["photo-", z.number()]),
+					z.file().max(3, "Choose a smaller photo"),
+				),
+			),
+		handler: async ({ title, ...photos }) => {
+			const texts = Object.entries(photos).map(
+				async ([name, photo]) => `${name}: ${await photo.text()}`,
+			);
+			return [title, ...(await Promise.all(texts))].join(", ");
+		},
+	}),
 	subscribe: defineFormAction({ input: z.object({}), handler: () => true }),
 	signup: defineFormAction({
 		input: z.object({ email: z.string(), password: z.string() }),

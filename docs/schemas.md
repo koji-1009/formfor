@@ -77,6 +77,8 @@ An array has every value sent by its name.
 
 A field that the schema does not name is left out, even for `z.strictObject()`, which so does not refuse it. A schema that takes others has them: `z.looseObject()`, `v.looseObject()`, a record, or an object with a type for the rest, as by `.catchall()`.
 
+Where such names follow a pattern, as `photo-1`, a record can have it by `z.templateLiteral()`, and the form is then checked against it ([Files](guide.md#files)).
+
 An object of ArkType would keep them, but its JSON Schema does not tell of them, so they are left out for it too. To have them, say so: `type({ name: "string", "[string]": "unknown" })`.
 
 ### Dates

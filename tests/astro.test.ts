@@ -147,6 +147,29 @@ test("a form by another validator than Zod shows its messages, and what was sent
 	await page.close();
 });
 
+test("files of fields named by a pattern are sent whole, or refused at their fields", async () => {
+	const page = await browser.newPage();
+	const choose = (text: string) =>
+		page.setInputFiles("[name=photo-2]", {
+			name: "a.txt",
+			mimeType: "text/plain",
+			buffer: Buffer.from(text),
+		});
+	await page.goto(`${url}/album`);
+	await page.fill("[name=title]", "Trip");
+	await choose("ocean");
+	await page.click("button");
+	await page.waitForSelector("p");
+	expect(await page.textContent("#error-2")).toBe("Choose a smaller photo");
+	expect(await page.locator("#error-1").count()).toBe(0);
+	expect(await page.inputValue("[name=title]")).toBe("Trip");
+	await choose("sea");
+	await page.click("button");
+	await page.waitForSelector("#saved");
+	expect(await page.textContent("#saved")).toBe("Trip, photo-2: sea");
+	await page.close();
+});
+
 test("an action's own errors are shown at their fields, whose tags are plain ones", async () => {
 	const page = await browser.newPage();
 	await page.goto(`${url}/profile`);

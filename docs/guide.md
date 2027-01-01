@@ -94,7 +94,7 @@ const f = getForm(action, Astro, options);
 | Option      | Meaning                                                                                                                       |
 | ----------- | ----------------------------------------------------------------------------------------------------------------------------- |
 | `initial`   | the values before the form is sent; a field of one variant of a union needs the field that tells the variants apart beside it |
-| `multipart` | `true` for the `<form>` of a schema [with a file](#files); not allowed for any other schema                                   |
+| `multipart` | `true` for a `<form>` [with a file](#files); not allowed where the schema takes none                                          |
 | `to`        | the [page the form posts to](#a-form-that-posts-to-another-page), if that is not the one it is on                             |
 
 Of the form itself, it gives:
@@ -172,6 +172,39 @@ const f = getForm(actions.upload, Astro, { multipart: true });
 ```
 
 A component that has only some fields of the form, and not the `<form>`, may leave it out.
+
+For files with a key in their names, as `photo-1`, `photo-2` and so on, give the schema the pattern of the names:
+
+```ts
+input: z
+	.object({ title: z.string() })
+	.and(z.record(z.templateLiteral(["photo-", z.number()]), z.file())),
+```
+
+```astro
+---
+const f = getForm(actions.album, Astro, { multipart: true });
+---
+<form action={f.action} {...f.attrs}>
+	<f.input name="title" />
+	{photos.map(({ id }) => (
+		<>
+			<f.input name={`photo-${id}`} type="file" />
+			{f.error[`photo-${id}`] && <p>{f.error[`photo-${id}`]}</p>}
+		</>
+	))}
+</form>
+```
+
+The names are checked, each has its error, and the `<form>` asks for `multipart: true`. The less a schema tells, the less the types can check:
+
+| The files are taken by                   | `f.input` and `f.error` have them | `multipart: true`                      |
+| ---------------------------------------- | --------------------------------- | -------------------------------------- |
+| a field, or a pattern as above           | yes                               | needed                                 |
+| `.catchall(z.file())`                    | no                                | needed                                 |
+| `z.looseObject()`                        | no                                | allowed, but not asked for             |
+| a field of `z.any()` or `z.preprocess()` | yes                               | allowed, but not asked for             |
+| nothing in the schema                    | no                                | not allowed, as the files are left out |
 
 ### A form that posts to another page
 

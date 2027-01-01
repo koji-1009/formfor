@@ -231,6 +231,7 @@ type Initial<Shape, D extends PropertyKey = Discriminators<Shape>> =
 			[K in D | Exclude<AnyName<Shape>, Names<Shape>>]?: never;
 	  });
 
+/** Whether the schema tells of a file, also by the type it has for the fields it does not name. */
 type HasFile<Shape> = true extends (
 	Shape extends unknown
 		? {
@@ -243,19 +244,36 @@ type HasFile<Shape> = true extends (
 	? true
 	: false;
 
+/** Whether a value may be a file: one of any type may. */
+type MayBeFile<V> = unknown extends V
+	? true
+	: [Extract<V, Blob>] extends [never]
+		? false
+		: true;
+/** Whether any field takes a file, also of those that the schema does not name or tell the type of. */
+type MayHaveFile<In> = true extends (
+	In extends object
+		? {
+				[K in keyof In]-?: MayBeFile<Item<Exclude<In[K], null | undefined>>>;
+			}[keyof In]
+		: never
+)
+	? true
+	: false;
+
 export interface Options<S, Multipart> {
 	/** The values before the form is sent. */
 	initial?: Initial<ShapesOf<S>>;
 	/** The page the form posts to, as a link has it, if that is not the one it is on. */
 	to?: string;
-	/** For the `attrs` of a form with a file. Only `true`, and only where the schema has one. */
-	multipart?: Multipart & (HasFile<ShapesOf<S>> extends true ? true : never);
+	/** For the `attrs` of a form with a file. Only `true`, and only where the schema may take one. */
+	multipart?: Multipart & (MayHaveFile<InputOf<S>> extends true ? true : never);
 }
 /** The form, whose `attrs` a `<form>` takes only as they can send all its fields. */
 export type FormOf<S, Multipart> = Form<
 	ShapesOf<S>,
 	// Of `multipart: undefined`, it is `boolean`, which does not say `true`.
-	[HasFile<ShapesOf<S>>, Multipart] extends [false, unknown] | [true, true]
+	[HasFile<InputOf<S>>, Multipart] extends [false, unknown] | [true, true]
 		? FormAttrs
 		: NoFileAttrs
 >;

@@ -228,7 +228,7 @@ export function options(page: AstroGlobal) {
 		{ ...getForm(upload, page, { multipart: undefined }).attrs },
 	];
 	// @ts-expect-error no field is a file
-	getForm(order, page, { multipart: true });
+	getForm(profile, page, { multipart: true });
 	// @ts-expect-error it is only ever true
 	getForm(upload, page, { multipart: false });
 	// @ts-expect-error a field of another variant
@@ -238,6 +238,123 @@ export function options(page: AstroGlobal) {
 	// @ts-expect-error a date is given as its control has it, which a Date does not say
 	getForm(event, page, { initial: { on: new Date() } });
 	return [file, attrs];
+}
+
+/** A file may be of a field that the schema does not name, as `photo-1`, or does not tell of. */
+export function untoldFiles(page: AstroGlobal) {
+	const a = z.string();
+	const multipart = true;
+	const loose = defineFormAction({ input: z.looseObject({ a }), handler });
+	const keyed = defineFormAction({
+		input: z.object({ a }).catchall(a.or(z.array(z.instanceof(File)))),
+		handler,
+	});
+	const record = defineFormAction({
+		input: z.record(z.string(), z.any()),
+		handler,
+	});
+	const any = defineFormAction({
+		input: z.object({
+			photo: z.preprocess((v) => v || null, z.file().nullable()),
+		}),
+		handler,
+	});
+	const variant = defineFormAction({
+		input: z.union([z.object({ a }), z.looseObject({ b: a })]),
+		handler,
+	});
+	const byValibot = defineFormAction({
+		input: toStandardJsonSchema(v.looseObject({ a: v.string() })),
+		handler,
+	});
+	const byArkType = defineFormAction({
+		input: type({ a: "string", "[string]": "unknown" }),
+		handler,
+	});
+	const texts = defineFormAction({
+		input: z.object({ a }).catchall(a.nullable()),
+		handler,
+	});
+	// @ts-expect-error the rest are strings
+	getForm(texts, page, { multipart });
+	const named = defineFormAction({ input: z.object({ a }), handler });
+	// @ts-expect-error the handler would not have a file that the schema does not take
+	getForm(named, page, { multipart });
+	const attrs: HTMLAttributes<"form">[] = [
+		{ ...getForm(loose, page, { multipart }).attrs },
+		{ ...getForm(keyed, page, { multipart }).attrs },
+		{ ...getForm(record, page, { multipart }).attrs },
+		{ ...getForm(any, page, { multipart }).attrs },
+		{ ...getForm(variant, page, { multipart }).attrs },
+		{ ...getForm(byValibot, page, { multipart }).attrs },
+		{ ...getForm(byArkType, page, { multipart }).attrs },
+		// @ts-expect-error the rest may be files, by the schema
+		{ ...getForm(keyed, page).attrs },
+		// The schema does not tell of a file.
+		{ ...getForm(texts, page).attrs },
+		{ ...getForm(loose, page).attrs },
+		{ ...getForm(any, page).attrs },
+	];
+	return attrs;
+}
+
+/** By a pattern, the names of such fields are checked as others are. */
+export function patterns(page: AstroGlobal) {
+	const multipart = true;
+	const photos = z.record(z.templateLiteral(["photo-", z.number()]), z.file());
+	const album = defineFormAction({
+		input: z.object({ title: z.string() }).and(photos),
+		handler,
+	});
+	const f = getForm(album, page, { multipart });
+	const id: number = 1;
+	f.input({ name: "title" });
+	f.input({ name: `photo-${id}`, type: "file" });
+	// @ts-expect-error no such pattern
+	f.input({ name: `phto-${id}`, type: "file" });
+	const message: string | undefined = f.error[`photo-${id}`];
+	// @ts-expect-error no such pattern
+	return [message, f.error[`phto-${id}`]];
+}
+
+/** Each validator may tell that the fields it does not name are files. */
+export function filesOfTheRest(page: AstroGlobal) {
+	const multipart = true;
+	const title = z.string();
+	const photos = z.record(z.templateLiteral(["photo-", z.number()]), z.file());
+	const byPattern = defineFormAction({
+		input: z.object({ title }).and(photos),
+		handler,
+	});
+	const byZod = defineFormAction({
+		input: z.object({ title }).catchall(z.file().optional()),
+		handler,
+	});
+	const byValibot = defineFormAction({
+		input: toStandardJsonSchema(
+			v.objectWithRest({ title: v.string() }, v.file()),
+		),
+		handler,
+	});
+	const byArkType = defineFormAction({
+		input: type({ title: "string", "[string]": "string | File" }),
+		handler,
+	});
+	const attrs: HTMLAttributes<"form">[] = [
+		{ ...getForm(byPattern, page, { multipart }).attrs },
+		{ ...getForm(byZod, page, { multipart }).attrs },
+		{ ...getForm(byValibot, page, { multipart }).attrs },
+		{ ...getForm(byArkType, page, { multipart }).attrs },
+		// @ts-expect-error needs multipart
+		{ ...getForm(byPattern, page).attrs },
+		// @ts-expect-error the same
+		{ ...getForm(byZod, page).attrs },
+		// @ts-expect-error the same
+		{ ...getForm(byValibot, page).attrs },
+		// @ts-expect-error the same
+		{ ...getForm(byArkType, page).attrs },
+	];
+	return attrs;
 }
 
 export function actions(page: AstroGlobal) {
