@@ -1,6 +1,6 @@
 {
 	"name": "formfor",
-	"version": "0.1.1",
+	"version": "0.1.2",
 	"description": "Typed HTML forms for Astro Actions, from the schema an action validates with",
 	"keywords": [
 		"astro",
