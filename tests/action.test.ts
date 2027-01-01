@@ -561,6 +561,37 @@ test("a loose object has the other fields that the form sends", async () => {
 	).toMatchObject({ list: "1" });
 });
 
+const a = z.string();
+test.each([
+	["a loose object", z.looseObject({ a })],
+	["a type for the rest", z.object({ a }).catchall(z.file())],
+	[
+		"a pattern of their names",
+		z
+			.object({ a })
+			.and(z.record(z.templateLiteral(["photo-", z.number()]), z.file())),
+	],
+	["a loose object of Valibot", toStandardJsonSchema(v.looseObject({}))],
+	["the rest of ArkType", type({ a: "string", "[string]": "unknown" })],
+])(
+	"files of fields that the schema does not name are had by %s",
+	async (_, input) => {
+		const values = { a: "x", "photo-1": file, "photo-2": noFile };
+		expect(await send(input, values)).toEqual({ a: "x", "photo-1": file });
+	},
+);
+
+test("a file of a field that the schema does not name is refused at it", async () => {
+	const input = z.object({}).catchall(z.file("Choose a photo"));
+	expect(await send(input, { "photo-1": "a.txt" })).toEqual([
+		["photo-1", "Choose a photo"],
+	]);
+	// One that takes no others does not have it.
+	expect(await send(z.object({ a }), { a: "x", "photo-1": file })).toEqual({
+		a: "x",
+	});
+});
+
 const text = z.string();
 const orEmpty = text.or(z.literal(""));
 const some = z.array(text.optional());

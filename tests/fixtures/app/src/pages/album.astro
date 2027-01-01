@@ -1,0 +1,23 @@
+---
+import { actions } from "astro:actions";
+import { getForm } from "formfor";
+
+const f = getForm(actions.album, Astro, { multipart: true });
+const result = Astro.getActionResult(actions.album);
+---
+
+<form action={f.action} {...f.attrs}>
+	<f.input name="title" value={f.value.title} />
+	{
+		[1, 2].map((id) => (
+			<>
+				<f.input name={`photo-${id}`} type="file" />
+				{f.error[`photo-${id}`] && (
+					<p id={`error-${id}`}>{f.error[`photo-${id}`]}</p>
+				)}
+			</>
+		))
+	}
+	{result?.data && <p id="saved">{result.data}</p>}
+	<button>Save</button>
+</form>
