@@ -55,14 +55,15 @@ const f = getForm(action, Astro, options);
 | ----------- | --------------------------------------------------------------------------------------------------------------------------------------------- |
 | `initial`   | the values before the form is sent; a field of one variant of a union needs the field that tells the variants apart beside it                 |
 | `multipart` | `true` for a schema with a file, which fails to compile without it, as the browser would send only the file's name; not allowed for any other |
+| `to`        | the [page the form posts to](#a-form-that-posts-to-another-page), if that is not the one it is on                                             |
 
 Of the form itself, it gives:
 
-| Property                      | What it is                                                           |
-| ----------------------------- | -------------------------------------------------------------------- |
-| `f.action`                    | the `action` of the `<form>`, which posts to the page the form is on |
-| `f.attrs`                     | its `method` and `enctype`                                           |
-| `f.formError`, `f.formErrors` | the first, and all, of the messages of [no field](#errors)           |
+| Property                      | What it is                                                                               |
+| ----------------------------- | ---------------------------------------------------------------------------------------- |
+| `f.action`                    | the `action` of the `<form>`, which posts to the page the form is on, or to that of `to` |
+| `f.attrs`                     | its `method` and `enctype`                                                               |
+| `f.formError`, `f.formErrors` | the first, and all, of the messages of [no field](#errors)                               |
 
 And of its fields, also in a [branch](#branches):
 
@@ -119,7 +120,15 @@ A file and a password are never shown again: the user chooses or enters them ane
 
 ### A form that posts to another page
 
-`f.action` is only a query, so put the page's path before it: ``action={`/login${f.action}`}``. What was sent and is wrong is then shown by the page it posts to.
+Name the page by `to`:
+
+```ts
+const f = getForm(actions.login, Astro, { to: "/login" });
+```
+
+- What was sent and is wrong is shown by the page it posts to, which needs a form of the same action.
+- It is written as in a link: with the `base` of your app, and with a query or a `#fragment` if the page is to have one.
+- The query of the page the form is on is not sent along. To send it, use ``to: `/login${Astro.url.search}` ``.
 
 ## Errors
 

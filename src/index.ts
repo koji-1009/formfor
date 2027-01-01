@@ -97,14 +97,21 @@ export function getForm<S extends Schema>(
 			? error.code
 			: error?.message || error?.code;
 
-	const query = new URLSearchParams(page.url.search);
-	query.set(actionName, name);
+	// Not by `URL`, which needs a whole one: the page's own may be one that a middleware rewrote.
+	const target = (options?.to ?? page.url.search).replace(
+		/^([^?#]*)([^#]*)/,
+		(_, path: string, search: string) => {
+			const query = new URLSearchParams(search);
+			query.set(actionName, name);
+			return `${path}?${query}`;
+		},
+	);
 	const formErrors = isInputError(error)
 		? errors(undefined)
 		: [ownError ?? []].flat();
 	return {
 		...fields(true),
-		action: `?${query}`,
+		action: target,
 		attrs: {
 			method: "post",
 			enctype: options?.multipart ? "multipart/form-data" : undefined,

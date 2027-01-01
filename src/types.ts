@@ -168,9 +168,9 @@ interface FormAttrs {
 export interface Form<Shape> extends Fields<Shape> {
 	readonly action: string;
 	/**
-	 * For the `<form>`, beside `action`. That is not here, as a form for another page changes it:
-	 * Astro renders an attribute twice that a tag has in a spread and after it, and the browser
-	 * takes the first.
+	 * For the `<form>`, beside `action`. That is not here, as a form may have one of its own: Astro
+	 * renders an attribute twice that a tag has in a spread and after it, and the browser takes the
+	 * first.
 	 */
 	readonly attrs: FormAttrs;
 	/** The first of `formErrors`. */
@@ -240,6 +240,8 @@ type HasFile<Shape> = true extends (
 interface Options<S> {
 	/** The values before the form is sent. */
 	initial?: Initial<ShapesOf<S>>;
+	/** The page the form posts to, as a link has it, if that is not the one it is on. */
+	to?: string;
 }
 export type Args<S> =
 	HasFile<ShapesOf<S>> extends true

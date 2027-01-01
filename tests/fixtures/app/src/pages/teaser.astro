@@ -1,0 +1,12 @@
+---
+import { actions } from "astro:actions";
+import { getForm } from "formfor";
+
+const f = getForm(actions.signup, Astro, { to: "/signup?ref=b#form" });
+---
+
+<form action={f.action} {...f.attrs}>
+	<f.input name="email" />
+	<f.input name="password" type="password" />
+	<button>Sign up</button>
+</form>
