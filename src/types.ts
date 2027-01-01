@@ -19,6 +19,7 @@ type TypesOf<S> = S extends Schema
 	? NonNullable<S["~standard"]["types"]>
 	: never;
 type InputOf<S> = TypesOf<S>["input"];
+/** What a schema gives, which the handler takes. */
 export type OutputOf<S> = TypesOf<S>["output"];
 
 declare const definedByFormfor: unique symbol;
@@ -71,7 +72,7 @@ type Problem<S> = [InputOf<S>] extends [object]
 interface Rejected<Message> {
 	"formfor error": Message;
 }
-/** `unknown` for a schema that can have a form. */
+/** Beside a schema, as `S & CheckedSchema<S>`: `unknown` for one that can have a form. */
 export type CheckedSchema<S> = [Problem<S>] extends [never]
 	? unknown
 	: Rejected<Problem<S>>;
