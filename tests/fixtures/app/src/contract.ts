@@ -57,8 +57,8 @@ export function accepted(page: AstroGlobal) {
 	const e = getForm(event, page, {
 		initial: { on: "2026-12-30", until: "2026-12-31" },
 	});
-	getForm(upload, page, { multipart: true });
-	getForm(order, page, { initial: { note: "n" } });
+	getForm(upload, page, { multipart: true, to: "/upload" });
+	getForm(order, page, { initial: { note: "n" }, to: "/order" });
 	const input = union.refine(() => true).transform((order) => order);
 	getForm(defineFormAction({ input, handler }), page);
 	return [

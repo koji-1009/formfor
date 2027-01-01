@@ -118,6 +118,16 @@ test.each(["/signup", "/rewritten", "/alias"])(
 	},
 );
 
+test("a form that posts to another page is shown there, as it was sent", async () => {
+	const page = await browser.newPage();
+	await page.goto(`${url}/teaser?ref=a`);
+	await signUp(page);
+	expect(page.url()).toBe(`${url}/signup?ref=b#form`);
+	expect(await page.textContent("p")).toBe("Email is taken");
+	expect(await page.inputValue("[name=email]")).toBe("a@example.com");
+	await page.close();
+});
+
 test("a form by another validator than Zod shows its messages, and what was sent", async () => {
 	const page = await browser.newPage();
 	await page.goto(`${url}/contact`);

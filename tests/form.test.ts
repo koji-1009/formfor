@@ -22,13 +22,27 @@ const invalid = (...issues: { path: string[]; message: string }[]) => ({
 test("the form posts to the page it is on, and keeps its query", () => {
 	const f = form(order, page(undefined, "?ref=a&_action=other"));
 	expect(f.action).toBe("?ref=a&_action=shop.order");
-	// Without `action`, which a form for another page changes: Astro would render it twice.
+	// Without `action`, of which a form may have its own: Astro would render it twice.
 	expect(f.attrs).toEqual({ method: "post", enctype: undefined });
 	expect(form(order, page(), { multipart: true }).attrs).toEqual({
 		method: "post",
 		enctype: "multipart/form-data",
 	});
 });
+
+test.each([
+	["/login", "/login?_action=shop.order"],
+	["/login?next=/a?b", "/login?next=%2Fa%3Fb&_action=shop.order"],
+	["/login?_action=other#form", "/login?_action=shop.order#form"],
+	["/login#a?b", "/login?_action=shop.order#a?b"],
+	["../login", "../login?_action=shop.order"],
+	["", "?_action=shop.order"],
+])(
+	"the form posts to `to`, %j, without the query of the page it is on",
+	(to, action) => {
+		expect(form(order, page(undefined, "?ref=a"), { to }).action).toBe(action);
+	},
+);
 
 test("the values are the initial ones until the form is sent", () => {
 	const f = form(order, page(), {
